@@ -424,6 +424,7 @@
       meshes: true,
       rotate_cubes: true,
       uv_rotation: true,
+      edit_mode: true,
       paint_mode: true,
       image_editor: true,
       centered_grid: false,
