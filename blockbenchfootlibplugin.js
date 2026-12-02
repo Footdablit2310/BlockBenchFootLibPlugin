@@ -348,12 +348,46 @@
   }
 
   let animationPanel;
+  let footlibFormat;
+
+  function isFootLibProject() {
+    return !!(Project && footlibFormat && Project.format === footlibFormat);
+  }
+
+  function registerFootLibFormat() {
+    if (typeof ModelFormat === 'undefined') return;
+    footlibFormat = new ModelFormat('footlib_model', {
+      name: 'FootLib Model',
+      description: 'Blockbench format for creating FootLib OBJ/MTL models and group-based animations.',
+      icon: 'icon-cube',
+      category: 'minecraft',
+      target: ['Minecraft: Java Edition'],
+      show_in_new_list: true,
+      show_on_start_screen: true,
+      box_uv: true,
+      optional_box_uv: true,
+      meshes: true,
+      rotate_cubes: true,
+      uv_rotation: true,
+      paint_mode: true,
+      image_editor: true,
+      centered_grid: false,
+      animation_mode: false,
+      bone_rig: false,
+      onSetup(project) {
+        if (!project.footlib_namespace) project.footlib_namespace = DEFAULTS.namespace;
+        if (!project.footlib_block_name) project.footlib_block_name = DEFAULTS.blockName;
+        if (!project.footlib_animations_json) project.footlib_animations_json = '[]';
+      }
+    });
+  }
+
   function registerAnimationPanel() {
     if (typeof Panel === 'undefined') return;
     animationPanel = new Panel('footlib_animation_tab', {
       name: 'FootLib Animation',
       icon: 'movie',
-      condition: () => !!Project,
+      condition: isFootLibProject,
       component: {
         data() { return { selectedAnimation: 0, selectedFrame: 0, revision: 0, groups: [] }; },
         computed: {
@@ -457,24 +491,29 @@
     variant: 'both',
     onload() {
       installProjectProperties();
+      registerFootLibFormat();
       registerAnimationPanel();
       new Action('footlib_project_settings', {
         name: 'FootLib Project Settings',
         description: 'Configure the resource namespace and block name.',
         icon: 'settings',
-        click: projectSettingsDialog
+        click: projectSettingsDialog,
+        condition: isFootLibProject
       });
       new Action('footlib_auto_export', {
         name: 'FootLib Auto Export',
         description: 'Export OBJ, MTL, textures, and animation JSON into one ZIP.',
         icon: 'archive',
-        click: autoExport
+        click: autoExport,
+        condition: isFootLibProject
       });
       MenuBar.addAction('footlib_project_settings', 'file.export');
       MenuBar.addAction('footlib_auto_export', 'file.export');
     },
     onunload() {
       if (animationPanel && typeof animationPanel.delete === 'function') animationPanel.delete();
+      if (footlibFormat && typeof footlibFormat.delete === 'function') footlibFormat.delete();
+      footlibFormat = null;
       if (BarItems.footlib_project_settings) BarItems.footlib_project_settings.delete();
       if (BarItems.footlib_auto_export) BarItems.footlib_auto_export.delete();
     }
