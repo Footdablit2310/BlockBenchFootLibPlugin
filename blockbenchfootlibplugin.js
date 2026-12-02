@@ -10,7 +10,7 @@
   const parse = (v, fallback) => { try { return JSON.parse(v || ''); } catch (_) { return fallback; } };
   const safe = v => String(v || '').trim().toLowerCase().replace(/[^a-z0-9_./-]+/g, '_').replace(/^\/+|\/+$/g, '') || 'unnamed';
   const allGroups = () => typeof Group !== 'undefined' && Group.all ? Group.all : [];
-  const allMeshes = () => typeof Outliner !== 'undefined' && Outliner.elements ? Outliner.elements.filter(e => e && e.type === 'mesh') : [];
+  const allMeshes = () => typeof Mesh !== 'undefined' && Array.isArray(Mesh.all) ? Mesh.all : (typeof Outliner !== 'undefined' && Outliner.elements ? Outliner.elements.filter(e => e && e.type === 'mesh') : []);
   const settings = () => ({
     namespace: safe(Project && Project.footlib_namespace || DEFAULTS.namespace),
     blockName: safe(Project && Project.footlib_block_name || DEFAULTS.blockName),
@@ -49,8 +49,8 @@
     }).show();
   }
 
-  function owningGroup(mesh) {
-    let parent = mesh.parent;
+  function owningGroup(element) {
+    let parent = element.parent;
     while (parent) {
       if ((typeof Group !== 'undefined' && parent instanceof Group) || parent.type === 'group') return parent;
       parent = parent.parent;
@@ -88,78 +88,188 @@
     return null;
   }
 
+  function elementAnimationIndex(element, indices) {
+    let parent = element;
+    while (parent) {
+      if (indices.has(parent.uuid)) return indices.get(parent.uuid);
+      parent = parent.parent;
+    }
+    return -1;
+  }
+
+  function modelElements() {
+    const cubes = typeof Cube !== 'undefined' && Array.isArray(Cube.all) ? Cube.all : [];
+    const meshes = typeof Mesh !== 'undefined' && Array.isArray(Mesh.all) ? Mesh.all : allMeshes();
+    return [...cubes, ...meshes].filter(element => element && element.export !== false && element.visibility !== false);
+  }
+
+  function uvDimensions(texture) {
+    if (texture && typeof Project.getUVWidth === 'function' && typeof Project.getUVHeight === 'function') {
+      return [Project.getUVWidth(texture) || texture.width || 16, Project.getUVHeight(texture) || texture.height || 16];
+    }
+    return [texture && texture.width || 16, texture && texture.height || 16];
+  }
+
   function buildModelExport(project, zip) {
     const indices = groupIndices();
-    const vertices = [];
-    const uvs = [];
-    const faces = [];
+    const vertexLines = [];
+    const uvLines = [];
+    const faceLines = [];
     const materials = new Map();
+    const textureNames = new Map();
+    const usedTextureNames = new Set();
     const exportedTextures = new Set();
     let vertexOffset = 1;
     let uvOffset = 1;
+    const exportScale = typeof Settings !== 'undefined' && Number(Settings.get('model_export_scale')) > 0
+      ? Number(Settings.get('model_export_scale')) : 16;
 
-    for (const mesh of allMeshes()) {
-      if (!mesh.vertices || !mesh.faces) continue;
-      const group = owningGroup(mesh);
-      const animationIndex = group && indices.has(group.uuid) ? indices.get(group.uuid) : -1;
-      const groupName = safe(group ? group.name : 'ungrouped').replace(/[/.]/g, '_');
-      faces.push('g ' + groupName);
-
-      const meshVertexIds = Object.keys(mesh.vertices);
-      const localVertexIndices = new Map(meshVertexIds.map((id, index) => [String(id), index]));
-      for (const vertexId of meshVertexIds) {
-        const position = mesh.vertices[vertexId];
-        if (Array.isArray(position) && position.length >= 3) vertices.push('v ' + position[0] + ' ' + position[1] + ' ' + position[2]);
+    function exportTexture(texture) {
+      if (!texture || exportedTextures.has(texture.uuid)) return;
+      const base = textureFilename(texture);
+      const stem = base.replace(/\.png$/i, '');
+      let filename = base;
+      if (usedTextureNames.has(filename)) {
+        const suffix = String(texture.uuid || Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/gi, '').slice(0, 8);
+        filename = stem + '_' + (suffix || 'texture') + '.png';
       }
-
-      for (const face of Object.values(mesh.faces)) {
-        if (!face || !face.vertices) continue;
-        const corners = Object.keys(face.vertices);
-        if (corners.length < 3) continue;
-        const texture = faceTexture(face);
-        const textureName = texture ? textureFilename(texture) : null;
-        const materialBase = safe(texture ? texture.name.replace(/\.[^.]+$/, '') : 'default_material').replace(/[/.]/g, '_');
-        const materialName = materialBase + '__anim_' + animationIndex;
-
-        if (!materials.has(materialName)) {
-          materials.set(materialName, {
-            name: materialName,
-            animationIndex,
-            resource: textureName ? project.namespace + ':block/' + textureName.replace(/\.png$/i, '') : null
-          });
-        }
-        if (texture && !exportedTextures.has(texture.uuid)) {
-          const data = textureBase64(texture);
-          if (data) {
-            zip.file('assets/' + project.namespace + '/textures/block/' + textureName, data, { base64: true });
-            exportedTextures.add(texture.uuid);
-          }
-        }
-
-        faces.push('usemtl ' + materialName);
-        const references = [];
-        for (const corner of corners) {
-          const vertexId = String(face.vertices[corner]);
-          const localIndex = localVertexIndices.get(vertexId);
-          if (!Number.isInteger(localIndex)) continue;
-          const uv = face.uv && face.uv[corner] ? face.uv[corner] : [0, 0];
-          const width = texture && texture.width || 16;
-          const height = texture && texture.height || 16;
-          uvs.push('vt ' + (Number(uv[0]) / width) + ' ' + (1 - Number(uv[1]) / height));
-          references.push((vertexOffset + localIndex) + '/' + uvOffset++);
-        }
-        faces.push('f ' + references.join(' '));
+      usedTextureNames.add(filename);
+      textureNames.set(texture.uuid, filename);
+      const data = textureBase64(texture);
+      if (data) {
+        zip.file('assets/' + project.namespace + '/textures/block/' + filename, data, { base64: true });
+        exportedTextures.add(texture.uuid);
       }
-      vertexOffset += Object.keys(mesh.vertices).length;
     }
 
-    const obj = ['# Generated by FootLib Blockbench Exporter', 'mtllib ' + project.blockName + '.mtl', ...vertices, ...uvs, ...faces, ''].join('\n');
-    const mtl = ['# Generated by FootLib Blockbench Exporter',
-      ...Array.from(materials.values()).flatMap(m => [
-        'newmtl ' + m.name,
+    function getMaterial(texture, animationIndex) {
+      const textureId = texture && texture.uuid ? texture.uuid : 'untextured';
+      const key = textureId + '|' + animationIndex;
+      if (materials.has(key)) return materials.get(key);
+      const base = safe(texture ? texture.name.replace(/\.[^.]+$/, '') : 'default_material').replace(/[/.]/g, '_');
+      const suffix = texture && texture.uuid ? String(texture.uuid).replace(/[^a-z0-9]/gi, '').slice(0, 6) : 'none';
+      const name = base + '_' + suffix + '__anim_' + animationIndex;
+      const filename = texture && texture.uuid ? (textureNames.get(texture.uuid) || textureFilename(texture)) : null;
+      const entry = {
+        name,
+        animationIndex,
+        resource: filename ? project.namespace + ':block/' + filename.replace(/\.png$/i, '') : null
+      };
+      materials.set(key, entry);
+      exportTexture(texture);
+      return entry;
+    }
+
+    function emitFace(material, vertexIndices, uvPairs) {
+      if (vertexIndices.length < 3 || vertexIndices.length !== uvPairs.length) return;
+      faceLines.push('usemtl ' + material.name);
+      const refs = [];
+      for (let i = 0; i < vertexIndices.length; i++) {
+        const uv = uvPairs[i];
+        uvLines.push('vt ' + uv[0] + ' ' + uv[1]);
+        refs.push((vertexOffset + vertexIndices[i]) + '/' + uvOffset++);
+      }
+      faceLines.push('f ' + refs.join(' '));
+    }
+
+    for (const element of modelElements()) {
+      const animationIndex = elementAnimationIndex(element, indices);
+      const group = owningGroup(element);
+      faceLines.push('o ' + safe(element.name || (element instanceof Cube ? 'cube' : 'mesh')));
+      if (group) faceLines.push('g ' + safe(group.name || 'group').replace(/[/.]/g, '_'));
+
+      if (typeof Cube !== 'undefined' && element instanceof Cube) {
+        if (typeof element.getGlobalVertexPositions !== 'function') continue;
+        const positions = element.getGlobalVertexPositions();
+        const localBase = 0;
+        for (const position of positions) {
+          vertexLines.push('v ' + (position[0] / exportScale) + ' ' + (position[1] / exportScale) + ' ' + (position[2] / exportScale));
+        }
+
+        for (const direction of Object.keys(element.faces || {})) {
+          const face = element.faces[direction];
+          if (!face || face.enabled === false || face.texture === null) continue;
+          const texture = typeof face.getTexture === 'function' ? face.getTexture() : faceTexture(face);
+          const material = getMaterial(texture, animationIndex);
+          const dimensions = uvDimensions(texture);
+          const rect = face.uv || [0, 0, dimensions[0], dimensions[1]];
+          let faceUvs = [
+            [rect[0] / dimensions[0], 1 - rect[1] / dimensions[1]],
+            [rect[2] / dimensions[0], 1 - rect[1] / dimensions[1]],
+            [rect[2] / dimensions[0], 1 - rect[3] / dimensions[1]],
+            [rect[0] / dimensions[0], 1 - rect[3] / dimensions[1]]
+          ];
+          let rotation = ((Number(face.rotation) || 0) % 360 + 360) % 360;
+          while (rotation >= 90) {
+            faceUvs.unshift(faceUvs.pop());
+            rotation -= 90;
+          }
+          const vertexOrder = typeof face.getVertexIndices === 'function'
+            ? face.getVertexIndices()
+            : ({
+                north: [1, 4, 6, 3], east: [0, 1, 3, 2], south: [5, 0, 2, 7],
+                west: [4, 5, 7, 6], up: [4, 1, 0, 5], down: [7, 2, 3, 6]
+              })[direction];
+          if (!vertexOrder || vertexOrder.length !== 4) continue;
+          // Match Blockbench's native OBJ face winding and UV corner order.
+          emitFace(material, vertexOrder.slice().reverse(), faceUvs.slice().reverse());
+        }
+        vertexOffset += positions.length;
+        continue;
+      }
+
+      if (typeof Mesh !== 'undefined' && element instanceof Mesh) {
+        const vertexKeys = Object.keys(element.vertices || {});
+        const localIndices = new Map(vertexKeys.map((key, index) => [key, index]));
+        const matrix = element.mesh && element.mesh.matrixWorld;
+        for (const key of vertexKeys) {
+          const position = element.vertices[key];
+          if (!Array.isArray(position) || position.length < 3) continue;
+          let point = position.slice(0, 3);
+          if (matrix && typeof THREE !== 'undefined') {
+            const vector = new THREE.Vector3(point[0], point[1], point[2]).applyMatrix4(matrix);
+            point = [vector.x, vector.y, vector.z];
+          }
+          vertexLines.push('v ' + (point[0] / exportScale) + ' ' + (point[1] / exportScale) + ' ' + (point[2] / exportScale));
+        }
+
+        for (const face of Object.values(element.faces || {})) {
+          if (!face || face.texture === null || !Array.isArray(face.vertices) || face.vertices.length < 3) continue;
+          const texture = typeof face.getTexture === 'function' ? face.getTexture() : faceTexture(face);
+          const material = getMaterial(texture, animationIndex);
+          const dimensions = uvDimensions(texture);
+          const corners = typeof face.getSortedVertices === 'function' ? face.getSortedVertices() : face.vertices.slice();
+          const vertexIds = [];
+          const uvPairs = [];
+          for (const key of corners) {
+            const index = localIndices.get(String(key));
+            if (!Number.isInteger(index)) continue;
+            const uv = face.uv && face.uv[key] ? face.uv[key] : [0, 0];
+            vertexIds.push(index);
+            uvPairs.push([Number(uv[0]) / dimensions[0], 1 - Number(uv[1]) / dimensions[1]]);
+          }
+          emitFace(material, vertexIds, uvPairs);
+        }
+        vertexOffset += vertexKeys.length;
+      }
+    }
+
+    const obj = [
+      '# Generated by FootLib Blockbench Exporter',
+      'mtllib ' + project.blockName + '.mtl',
+      ...vertexLines,
+      ...uvLines,
+      ...faceLines,
+      ''
+    ].join('\n');
+
+    const mtl = [
+      '# Generated by FootLib Blockbench Exporter',
+      ...Array.from(materials.values()).flatMap(material => [
+        'newmtl ' + material.name,
         'Kd 1.000 1.000 1.000',
-        'animPartIndex ' + m.animationIndex,
-        ...(m.resource ? ['map_Kd ' + m.resource] : []),
+        'animPartIndex ' + material.animationIndex,
+        ...(material.resource ? ['map_Kd ' + material.resource] : []),
         ''
       ])
     ].join('\n');
