@@ -1,14 +1,20 @@
 {
   "name": "blockbenchfootlibplugin",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "version": "0.1.0",
+  "description": "Standalone Blockbench exporter for FootLib OBJ, MTL, textures, and group-based animations",
+  "main": "blockbenchfootlibplugin.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "check": "node --check blockbenchfootlibplugin.js"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "keywords": [
+    "blockbench",
+    "footlib",
+    "obj",
+    "mtl",
+    "animation"
+  ],
+  "author": "Footdablit2310",
+  "license": "MIT",
   "devDependencies": {
     "blockbench-types": "5.x"
   }
