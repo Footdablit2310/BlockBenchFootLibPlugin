@@ -444,6 +444,8 @@
     version: '0.1.0',
     min_version: '5.1.0',
     variant: 'both',
+    repository: 'https://github.com/Footdablit2310/BlockBenchFootLibPlugin',
+    tags: ['Minecraft: Java Edition', 'Format', 'Exporter'],
     onload() {
       installProjectProperties();
       registerFootLibFormat();
