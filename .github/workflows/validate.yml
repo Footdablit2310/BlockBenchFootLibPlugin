@@ -16,7 +16,5 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Install dependencies
-        run: npm install
       - name: Validate plugin and exporter tests
         run: npm run validate
