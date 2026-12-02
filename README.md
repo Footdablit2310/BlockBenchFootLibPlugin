@@ -2,7 +2,7 @@
 
 A standalone Blockbench plugin for exporting models and group-based animations for [FootLib](https://github.com/Footdablit2310/FootLib).
 
-**This plugin has no GeckoLib dependency and does not use GeckoLib's animation format.**
+**This exporter targets FootLib's own OBJ/MTL animation-index and JSON formats.**
 
 ## Compatibility
 
