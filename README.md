@@ -18,16 +18,21 @@ A standalone Blockbench plugin that adds a native **FootLib Model** project form
 
 - A dedicated **FootLib Model** format shown in Blockbench's new-project format list and start screen.
 - Standard Blockbench `.bbmodel` project saving, with FootLib-specific export through Auto Export.
-- FootLib Animation panel and export actions are only shown for FootLib Model projects.
+- Uses Blockbench's native animation editor and timeline; native group animations are exported to FootLib JSON.
 - Project-level namespace and block-name settings.
-- Dedicated **FootLib Animation** panel.
-- Named animations with `holdframe`, `reset`, and `loopandreverse` end states.
-- Keyframes timed in seconds, with group selection, pivot, Euler rotation, translation, and easing.
 - Group-based animation indices. A nested group uses its own index when animated; otherwise, it inherits the nearest animated ancestor's index.
 - OBJ/MTL export for standard Blockbench Cube and Mesh elements.
 - MTL material variants split by animation index when one source texture is used by both animated and unanimated geometry.
 - PNG texture export with collision-safe filenames.
 - One-click ZIP export containing the model, materials, textures, and animation JSON.
+
+## Animation support
+
+- Create and edit animations in Blockbench's built-in Animate workspace. The FootLib format enables Blockbench animation mode and group/bone animators.
+- Native group rotation and position keyframes are converted to FootLib `multiIndexOp` entries. Group pivots are read from each Blockbench group's origin.
+- Loop modes map as `hold` → `holdframe`, `once` → `reset`, and `loop` → `loopandreverse`.
+- FootLib does not support scale transforms, so scale keyframes cause an explicit export error rather than being silently ignored.
+- FootLib currently supports linear keyframes only; non-linear interpolation and expression-based keyframes are rejected with an actionable error.
 
 ## Export layout
 
