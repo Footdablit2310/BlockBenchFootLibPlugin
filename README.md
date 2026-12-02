@@ -1,6 +1,6 @@
 # FootLib Blockbench Exporter
 
-A standalone Blockbench plugin for exporting models and group-based animations for [FootLib](https://github.com/Footdablit2310/FootLib). It has no GeckoLib dependency and writes FootLib's own OBJ/MTL and animation JSON formats.
+A standalone Blockbench plugin that adds a native **FootLib Model** project format for creating models and group-based animations for [FootLib](https://github.com/Footdablit2310/FootLib). It has no GeckoLib dependency and writes FootLib's own OBJ/MTL and animation JSON formats.
 
 ## Compatibility
 
@@ -16,6 +16,9 @@ A standalone Blockbench plugin for exporting models and group-based animations f
 
 ## Features
 
+- A dedicated **FootLib Model** format shown in Blockbench's new-project format list and start screen.
+- Standard Blockbench `.bbmodel` project saving, with FootLib-specific export through Auto Export.
+- FootLib Animation panel and export actions are only shown for FootLib Model projects.
 - Project-level namespace and block-name settings.
 - Dedicated **FootLib Animation** panel.
 - Named animations with `holdframe`, `reset`, and `loopandreverse` end states.
