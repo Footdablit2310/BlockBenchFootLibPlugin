@@ -38,7 +38,11 @@ function runExport({ cubes = [], meshes = [], groups = [], animations = [] } = {
     constructor(id, options) { this.id = id; Object.assign(this, options); context.BarItems[id] = this; }
     delete() {}
   }
-  class FakePanel { constructor() {} delete() {} }
+  class FakePanel { constructor(id, options) { this.id = id; this.options = options; } delete() {} }
+  class FakeModelFormat {
+    constructor(id, options) { this.id = id; Object.assign(this, options); context.registeredFormats.push(this); }
+    delete() {}
+  }
   class FakeProperty { constructor(target, type, id, options) { target.properties[id] = options; } }
   class FakeDialog { show() {} }
 
@@ -55,6 +59,8 @@ function runExport({ cubes = [], meshes = [], groups = [], animations = [] } = {
     RegExp,
     Promise,
     Plugin: { register(id, definition) { pluginDefinition = definition; } },
+    registeredFormats: [],
+    ModelFormat: FakeModelFormat,
     Group: FakeGroup,
     Cube: FakeCube,
     Mesh: FakeMesh,
@@ -90,6 +96,7 @@ function runExport({ cubes = [], meshes = [], groups = [], animations = [] } = {
   vm.runInNewContext(source, context, { filename: 'blockbenchfootlibplugin.js' });
   pluginDefinition.onload();
   return context.BarItems.footlib_auto_export.click().then(() => ({
+    formats: context.registeredFormats,
     files: exportedArchive.files,
     archiveOptions: exportedArchive,
     zipInstances
@@ -212,4 +219,18 @@ test('nested animated groups use the nearest animated group index', async () => 
 
   assert.equal(exported.parent_cube, 0);
   assert.equal(exported.child_cube, 1);
+});
+
+
+test('registers a dedicated FootLib model format with cube, mesh, and paint support', async () => {
+  const result = await runExport();
+  const format = result.formats.find(entry => entry.id === 'footlib_model');
+  assert.ok(format, 'FootLib Model format should be registered');
+  assert.equal(format.name, 'FootLib Model');
+  assert.equal(format.show_in_new_list, true);
+  assert.equal(format.show_on_start_screen, true);
+  assert.equal(format.meshes, true);
+  assert.equal(format.box_uv, true);
+  assert.equal(format.paint_mode, true);
+  assert.equal(format.animation_mode, false);
 });
