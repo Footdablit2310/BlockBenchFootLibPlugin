@@ -23,9 +23,9 @@ A standalone Blockbench plugin for exporting models and group-based animations f
 - Named animations with `holdframe`, `reset`, and `loopandreverse` end states.
 - Keyframes with time in seconds, group selection, pivot, Euler rotation, translation, and easing.
 - Automatic assignment of integer animation indices to animated groups.
-- OBJ and MTL generation, with `animPartIndex` written into each generated MTL material.
+- OBJ and MTL generation for standard Blockbench Cube and Mesh elements, with `animPartIndex` written into each generated MTL material.
 - MTL material variants are split by animation index when one source material is used by different groups.
-- PNG texture export.
+- PNG texture export, including collision-safe filenames for textures that share a display name.
 - One-click ZIP export.
 
 ## Export layout
