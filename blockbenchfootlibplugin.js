@@ -6,15 +6,13 @@
 (function () {
   'use strict';
   const ID = 'blockbenchfootlibplugin';
-  const DEFAULTS = { namespace: 'examplemod', blockName: 'example_block', animations: [] };
-  const parse = (v, fallback) => { try { return JSON.parse(v || ''); } catch (_) { return fallback; } };
+  const DEFAULTS = { namespace: 'examplemod', blockName: 'example_block' };
   const safe = v => String(v || '').trim().toLowerCase().replace(/[^a-z0-9_./-]+/g, '_').replace(/^\/+|\/+$/g, '') || 'unnamed';
   const allGroups = () => typeof Group !== 'undefined' && Group.all ? Group.all : [];
   const allMeshes = () => typeof Mesh !== 'undefined' && Array.isArray(Mesh.all) ? Mesh.all : (typeof Outliner !== 'undefined' && Outliner.elements ? Outliner.elements.filter(e => e && e.type === 'mesh') : []);
   const settings = () => ({
     namespace: safe(Project && Project.footlib_namespace || DEFAULTS.namespace),
     blockName: safe(Project && Project.footlib_block_name || DEFAULTS.blockName),
-    animations: parse(Project && Project.footlib_animations_json, [])
   });
 
   function installProjectProperties() {
@@ -22,7 +20,6 @@
     if (!ModelProject.properties || !ModelProject.properties.footlib_namespace) {
       new Property(ModelProject, 'string', 'footlib_namespace', { default: DEFAULTS.namespace, label: 'FootLib Namespace' });
       new Property(ModelProject, 'string', 'footlib_block_name', { default: DEFAULTS.blockName, label: 'FootLib Block Name' });
-      new Property(ModelProject, 'string', 'footlib_animations_json', { default: '[]', label: 'FootLib Animations' });
     }
   }
 
@@ -58,10 +55,35 @@
     return null;
   }
 
+  function nativeAnimations() {
+    if (typeof Animator !== 'undefined' && Array.isArray(Animator.animations)) return Animator.animations;
+    if (typeof Animation !== 'undefined' && Array.isArray(Animation.all)) return Animation.all;
+    return [];
+  }
+
+  function animatorGroup(animator) {
+    if (!animator) return null;
+    if (typeof animator.getGroup === 'function') return animator.getGroup();
+    return allGroups().find(group => group.uuid === animator.uuid) || null;
+  }
+
+  function animatorKeyframes(animator) {
+    if (Array.isArray(animator && animator.keyframes)) return animator.keyframes;
+    return [
+      ...(Array.isArray(animator && animator.rotations) ? animator.rotations : []),
+      ...(Array.isArray(animator && animator.position) ? animator.position : []),
+      ...(Array.isArray(animator && animator.scale) ? animator.scale : [])
+    ];
+  }
+
   function groupIndices() {
     const animated = new Set();
-    for (const animation of settings().animations) {
-      for (const frame of animation.keyframes || []) for (const uuid of frame.groups || []) animated.add(uuid);
+    for (const animation of nativeAnimations()) {
+      for (const animator of Object.values(animation.animators || {})) {
+        const group = animatorGroup(animator);
+        if (!group) continue;
+        if (animatorKeyframes(animator).some(keyframe => ['rotation', 'position'].includes(keyframe.channel))) animated.add(group.uuid);
+      }
     }
     const result = new Map();
     let next = 0;
@@ -282,21 +304,65 @@
   function buildAnimationExport(project) {
     const indices = groupIndices();
     const result = {};
-    for (const animation of project.animations) {
-      const animationData = { endstate: animation.endstate || 'holdframe' };
-      const keyframes = (animation.keyframes || []).slice().sort((a, b) => Number(a.time) - Number(b.time));
-      for (const frame of keyframes) {
-        const selectedIndices = Array.from(new Set((frame.groups || []).map(uuid => indices.get(uuid)).filter(Number.isInteger)));
-        if (!selectedIndices.length) continue;
-        const time = String(Math.max(0, Number(frame.time) || 0));
-        if (!animationData[time]) animationData[time] = [];
-        animationData[time].push({ multiIndexOp: {
-          indices: selectedIndices,
-          pivot: frame.pivot || [0.5, 0.5, 0.5],
-          rotate: frame.rotate || [0, 0, 0],
-          translate: frame.translate || [0, 0, 0],
-          easing: frame.easing || 'linear'
-        }});
+    const exportScale = typeof Settings !== 'undefined' && Number(Settings.get('model_export_scale')) > 0
+      ? Number(Settings.get('model_export_scale')) : 16;
+
+    function vectorFrom(keyframe) {
+      const point = keyframe && Array.isArray(keyframe.data_points) ? keyframe.data_points[0] : null;
+      if (!point) return [0, 0, 0];
+      const values = [point.x, point.y, point.z].map(Number);
+      if (!values.every(Number.isFinite)) throw new Error('FootLib export cannot convert expression-based or non-numeric animation keyframes.');
+      return values;
+    }
+
+    function interpolationOf(keyframe) {
+      const interpolation = keyframe.interpolation || 'linear';
+      if (interpolation !== 'linear') {
+        throw new Error('FootLib currently supports linear animation keyframes only. Change the "' + interpolation + '" keyframe interpolation to Linear before exporting.');
+      }
+    }
+
+    for (const animation of nativeAnimations()) {
+      const animationData = {
+        endstate: animation.loop === 'hold' ? 'holdframe' : animation.loop === 'loop' ? 'loopandreverse' : 'reset'
+      };
+      for (const animator of Object.values(animation.animators || {})) {
+        const group = animatorGroup(animator);
+        const keyframes = animatorKeyframes(animator);
+        if (keyframes.some(keyframe => keyframe.channel === 'scale')) {
+          throw new Error('FootLib does not support scale animation. Remove scale keyframes from group "' + (group && (group.name || group.uuid) || animator.uuid) + '" before exporting.');
+        }
+        if (!group || !indices.has(group.uuid)) continue;
+        const groupIndex = indices.get(group.uuid);
+        const pivotSource = Array.isArray(group.origin) ? group.origin : [8, 8, 8];
+        const pivot = pivotSource.map(value => Number(value) / exportScale);
+        const byTime = new Map();
+
+        for (const keyframe of keyframes) {
+          const channel = keyframe.channel;
+          if (channel !== 'rotation' && channel !== 'position') continue;
+          const time = Math.max(0, Number(keyframe.time) || 0);
+          interpolationOf(keyframe);
+          const frame = byTime.get(time) || { rotate: [0, 0, 0], translate: [0, 0, 0] };
+          const vector = vectorFrom(keyframe);
+          if (channel === 'rotation') frame.rotate = vector;
+          if (channel === 'position') frame.translate = vector.map(value => value / exportScale);
+          byTime.set(time, frame);
+        }
+
+        for (const [time, frame] of byTime) {
+          const key = String(time);
+          if (!animationData[key]) animationData[key] = [];
+          animationData[key].push({
+            multiIndexOp: {
+              indices: [groupIndex],
+              pivot,
+              rotate: frame.rotate,
+              translate: frame.translate,
+              easing: 'linear'
+            }
+          });
+        }
       }
       result[safe(animation.name || 'animation')] = animationData;
     }
@@ -315,7 +381,12 @@
     const project = settings();
     const zip = new JSZip();
     buildModelExport(project, zip);
-    zip.file('assets/' + project.namespace + '/animation/' + project.blockName + '.json', buildAnimationExport(project));
+    try {
+      zip.file('assets/' + project.namespace + '/animation/' + project.blockName + '.json', buildAnimationExport(project));
+    } catch (error) {
+      Blockbench.showMessageBox({ title: 'Unsupported FootLib animation', message: String(error && error.message || error) });
+      return;
+    }
     zip.file('README-footlib-export.txt',
       'FootLib model export\n\n' +
       'OBJ: assets/' + project.namespace + '/models/block/' + project.blockName + '.obj\n' +
@@ -332,117 +403,35 @@
     }
   }
 
-  function addAnimation() {
-    const list = settings().animations;
-    list.push({
-      name: 'animation_' + (list.length + 1),
-      endstate: 'holdframe',
-      keyframes: [{ time: 0, groups: [], pivot: [0.5, 0.5, 0.5], rotate: [0, 0, 0], translate: [0, 0, 0], easing: 'linear' }]
-    });
-    Project.footlib_animations_json = JSON.stringify(list);
-    return list.length - 1;
+  let footlibFormat;
+
+  function isFootLibProject() {
+    return !!(Project && footlibFormat && Project.format === footlibFormat);
   }
 
-  function saveAnimations(list) {
-    Project.footlib_animations_json = JSON.stringify(list);
-  }
-
-  let animationPanel;
-  function registerAnimationPanel() {
-    if (typeof Panel === 'undefined') return;
-    animationPanel = new Panel('footlib_animation_tab', {
-      name: 'FootLib Animation',
-      icon: 'movie',
-      condition: () => !!Project,
-      component: {
-        data() { return { selectedAnimation: 0, selectedFrame: 0, revision: 0, groups: [] }; },
-        computed: {
-          animations() { this.revision; return settings().animations; },
-          currentAnimation() { return this.animations[this.selectedAnimation] || null; },
-          currentFrame() { return this.currentAnimation && this.currentAnimation.keyframes[this.selectedFrame] || null; }
-        },
-        mounted() { this.refreshGroups(); },
-        methods: {
-          refreshGroups() { this.groups = allGroups().map(g => ({ uuid: g.uuid, name: g.name || 'Group' })); },
-          save() { saveAnimations(this.animations); this.revision++; },
-          createAnimation() { this.selectedAnimation = addAnimation(); this.selectedFrame = 0; this.refreshGroups(); this.revision++; },
-          createFrame() {
-            if (!this.currentAnimation) return;
-            const last = this.currentAnimation.keyframes[this.currentAnimation.keyframes.length - 1] || {};
-            this.currentAnimation.keyframes.push({
-              time: Number(last.time || 0) + 1, groups: (last.groups || []).slice(),
-              pivot: (last.pivot || [0.5, 0.5, 0.5]).slice(),
-              rotate: [0, 0, 0], translate: [0, 0, 0], easing: 'linear'
-            });
-            this.selectedFrame = this.currentAnimation.keyframes.length - 1;
-            this.save();
-          },
-          deleteFrame() {
-            if (!this.currentAnimation || this.currentAnimation.keyframes.length <= 1) return;
-            this.currentAnimation.keyframes.splice(this.selectedFrame, 1);
-            this.selectedFrame = Math.max(0, this.selectedFrame - 1);
-            this.save();
-          },
-          deleteAnimation() {
-            if (!this.animations.length) return;
-            this.animations.splice(this.selectedAnimation, 1);
-            this.selectedAnimation = Math.max(0, this.selectedAnimation - 1);
-            this.selectedFrame = 0;
-            this.save();
-          },
-          toggleGroup(uuid, checked) {
-            if (!this.currentFrame) return;
-            const selected = new Set(this.currentFrame.groups || []);
-            if (checked) selected.add(uuid); else selected.delete(uuid);
-            this.currentFrame.groups = Array.from(selected);
-            this.save();
-          },
-          vector(field, axis, value) {
-            if (!this.currentFrame) return;
-            this.currentFrame[field][axis] = Number(value) || 0;
-            this.save();
-          }
-        },
-        template: `
-          <div style="padding:10px;overflow:auto;height:100%">
-            <div style="display:flex;gap:6px;margin-bottom:10px">
-              <select v-model.number="selectedAnimation" @change="selectedFrame=0;refreshGroups()" style="flex:1">
-                <option v-for="(a,i) in animations" :key="i" :value="i">{{ a.name }}</option>
-              </select>
-              <button @click="createAnimation">+</button><button @click="deleteAnimation" :disabled="!currentAnimation">−</button>
-            </div>
-            <div v-if="currentAnimation">
-              <label>Animation name</label><input v-model="currentAnimation.name" @change="save" style="width:100%">
-              <label>End state</label>
-              <select v-model="currentAnimation.endstate" @change="save" style="width:100%;margin-bottom:10px">
-                <option value="holdframe">holdframe</option><option value="reset">reset</option><option value="loopandreverse">loopandreverse</option>
-              </select>
-              <div style="display:flex;gap:6px;margin-bottom:8px">
-                <select v-model.number="selectedFrame" style="flex:1">
-                  <option v-for="(f,i) in currentAnimation.keyframes" :key="i" :value="i">Key {{ i+1 }} — {{ f.time }}s</option>
-                </select>
-                <button @click="createFrame">+ Key</button><button @click="deleteFrame">−</button>
-              </div>
-              <div v-if="currentFrame">
-                <label>Time (seconds)</label><input type="number" min="0" step="0.05" v-model.number="currentFrame.time" @change="save" style="width:100%">
-                <strong style="display:block;margin-top:10px">Animated groups</strong>
-                <div v-for="g in groups" :key="g.uuid">
-                  <label><input type="checkbox" :checked="(currentFrame.groups||[]).includes(g.uuid)" @change="toggleGroup(g.uuid,$event.target.checked)"> {{ g.name }}</label>
-                </div>
-                <div v-for="field in ['pivot','rotate','translate']" :key="field" style="margin-top:10px">
-                  <strong>{{ field }}</strong><div style="display:flex;gap:5px">
-                    <input v-for="(v,i) in currentFrame[field]" :key="i" type="number" step="0.01" :value="v" @change="vector(field,i,$event.target.value)" style="width:33%">
-                  </div>
-                </div>
-                <label style="display:block;margin-top:10px">Easing</label>
-                <select v-model="currentFrame.easing" @change="save" style="width:100%">
-                  <option v-for="e in ['linear','ease_in','ease_out','ease_in_out','ease_out_bounce','ease_in_bounce']" :value="e">{{ e }}</option>
-                </select>
-                <p style="opacity:.7;font-size:11px;margin-top:12px">Group indices are written to MTL animPartIndex. Scale is not exported; FootLib's current transform API has no scale field.</p>
-              </div>
-            </div>
-            <p v-else>No animations yet. Press + to create one.</p>
-          </div>`
+  function registerFootLibFormat() {
+    if (typeof ModelFormat === 'undefined') return;
+    footlibFormat = new ModelFormat('footlib_model', {
+      name: 'FootLib Model',
+      description: 'Blockbench format for creating FootLib OBJ/MTL models and native group-based animations.',
+      icon: 'icon-cube',
+      category: 'minecraft',
+      target: ['Minecraft: Java Edition'],
+      show_in_new_list: true,
+      show_on_start_screen: true,
+      box_uv: true,
+      optional_box_uv: true,
+      meshes: true,
+      rotate_cubes: true,
+      uv_rotation: true,
+      paint_mode: true,
+      image_editor: true,
+      centered_grid: false,
+      animation_mode: true,
+      bone_rig: true,
+      onSetup(project) {
+        if (!project.footlib_namespace) project.footlib_namespace = DEFAULTS.namespace;
+        if (!project.footlib_block_name) project.footlib_block_name = DEFAULTS.blockName;
       }
     });
   }
@@ -450,31 +439,34 @@
   Plugin.register(ID, {
     title: 'FootLib Exporter',
     author: 'Footdablit2310',
-    description: 'OBJ, MTL, textures, and group-based FootLib animations.',
+    description: 'OBJ, MTL, textures, and native Blockbench group animations converted to FootLib JSON.',
     icon: 'icon-cube',
     version: '0.1.0',
     min_version: '5.1.0',
     variant: 'both',
     onload() {
       installProjectProperties();
-      registerAnimationPanel();
+      registerFootLibFormat();
       new Action('footlib_project_settings', {
         name: 'FootLib Project Settings',
         description: 'Configure the resource namespace and block name.',
         icon: 'settings',
-        click: projectSettingsDialog
+        click: projectSettingsDialog,
+        condition: isFootLibProject
       });
       new Action('footlib_auto_export', {
         name: 'FootLib Auto Export',
         description: 'Export OBJ, MTL, textures, and animation JSON into one ZIP.',
         icon: 'archive',
-        click: autoExport
+        click: autoExport,
+        condition: isFootLibProject
       });
       MenuBar.addAction('footlib_project_settings', 'file.export');
       MenuBar.addAction('footlib_auto_export', 'file.export');
     },
     onunload() {
-      if (animationPanel && typeof animationPanel.delete === 'function') animationPanel.delete();
+      if (footlibFormat && typeof footlibFormat.delete === 'function') footlibFormat.delete();
+      footlibFormat = null;
       if (BarItems.footlib_project_settings) BarItems.footlib_project_settings.delete();
       if (BarItems.footlib_auto_export) BarItems.footlib_auto_export.delete();
     }

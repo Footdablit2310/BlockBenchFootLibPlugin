@@ -6,7 +6,13 @@ const vm = require('node:vm');
 const source = fs.readFileSync(require('node:path').join(__dirname, '..', 'blockbenchfootlibplugin.js'), 'utf8');
 
 class FakeGroup {
-  constructor(name, uuid) { this.name = name; this.uuid = uuid; this.parent = null; }
+  constructor(name, uuid) { this.name = name; this.uuid = uuid; this.parent = null; this.origin = [8, 8, 8]; }
+}
+
+function nativeAnimation(name, groups, loop = 'hold') {
+  const animators = {};
+  for (const { group, keyframes } of groups) animators[group.uuid] = { uuid: group.uuid, getGroup: () => group, keyframes };
+  return { name, loop, animators };
 }
 class FakeCube {
   constructor(name, parent, face) {
@@ -38,7 +44,11 @@ function runExport({ cubes = [], meshes = [], groups = [], animations = [] } = {
     constructor(id, options) { this.id = id; Object.assign(this, options); context.BarItems[id] = this; }
     delete() {}
   }
-  class FakePanel { constructor() {} delete() {} }
+  class FakePanel { constructor(id, options) { this.id = id; this.options = options; } delete() {} }
+  class FakeModelFormat {
+    constructor(id, options) { this.id = id; Object.assign(this, options); context.registeredFormats.push(this); }
+    delete() {}
+  }
   class FakeProperty { constructor(target, type, id, options) { target.properties[id] = options; } }
   class FakeDialog { show() {} }
 
@@ -55,6 +65,9 @@ function runExport({ cubes = [], meshes = [], groups = [], animations = [] } = {
     RegExp,
     Promise,
     Plugin: { register(id, definition) { pluginDefinition = definition; } },
+    registeredFormats: [],
+    ModelFormat: FakeModelFormat,
+    Animator: { animations },
     Group: FakeGroup,
     Cube: FakeCube,
     Mesh: FakeMesh,
@@ -62,7 +75,6 @@ function runExport({ cubes = [], meshes = [], groups = [], animations = [] } = {
     Project: {
       footlib_namespace: 'testmod',
       footlib_block_name: 'test_block',
-      footlib_animations_json: JSON.stringify(animations),
       getUVWidth: () => 16,
       getUVHeight: () => 16
     },
@@ -90,6 +102,7 @@ function runExport({ cubes = [], meshes = [], groups = [], animations = [] } = {
   vm.runInNewContext(source, context, { filename: 'blockbenchfootlibplugin.js' });
   pluginDefinition.onload();
   return context.BarItems.footlib_auto_export.click().then(() => ({
+    formats: context.registeredFormats,
     files: exportedArchive.files,
     archiveOptions: exportedArchive,
     zipInstances
@@ -125,14 +138,13 @@ test('exports cubes, group animation indices, MTL variants, and textures', async
   const result = await runExport({
     cubes,
     groups: [animatedGroup, staticGroup],
-    animations: [{
-      name: 'open',
-      endstate: 'holdframe',
-      keyframes: [{
-        time: 0, groups: ['group-animated'], pivot: [0.5, 0.5, 0.5],
-        rotate: [0, 0, 0], translate: [0, 0, 0], easing: 'linear'
-      }]
-    }]
+    animations: [nativeAnimation('open', [{
+      group: animatedGroup,
+      keyframes: [
+        { time: 0, channel: 'rotation', data_points: [{ x: 0, y: 0, z: 0 }], interpolation: 'linear' },
+        { time: 0, channel: 'position', data_points: [{ x: 0, y: 0, z: 0 }], interpolation: 'linear' }
+      ]
+    }], 'hold')]
   });
 
   const root = 'assets/testmod/';
@@ -187,17 +199,10 @@ test('nested animated groups use the nearest animated group index', async () => 
   const result = await runExport({
     cubes: [parentCube, childCube],
     groups: [parent, child],
-    animations: [{
-      name: 'nested',
-      keyframes: [{
-        time: 0,
-        groups: ['group-parent', 'group-child'],
-        pivot: [0.5, 0.5, 0.5],
-        rotate: [0, 0, 0],
-        translate: [0, 0, 0],
-        easing: 'linear'
-      }]
-    }]
+    animations: [nativeAnimation('nested', [
+      { group: parent, keyframes: [{ time: 0, channel: 'rotation', data_points: [{ x: 0, y: 0, z: 0 }], interpolation: 'linear' }] },
+      { group: child, keyframes: [{ time: 0, channel: 'rotation', data_points: [{ x: 0, y: 0, z: 0 }], interpolation: 'linear' }] }
+    ])]
   });
 
   const mtl = result.files['assets/testmod/models/block/test_block.mtl'].content;
@@ -212,4 +217,61 @@ test('nested animated groups use the nearest animated group index', async () => 
 
   assert.equal(exported.parent_cube, 0);
   assert.equal(exported.child_cube, 1);
+});
+
+
+test('registers a dedicated FootLib model format with cube, mesh, and paint support', async () => {
+  const result = await runExport();
+  const format = result.formats.find(entry => entry.id === 'footlib_model');
+  assert.ok(format, 'FootLib Model format should be registered');
+  assert.equal(format.name, 'FootLib Model');
+  assert.equal(format.show_in_new_list, true);
+  assert.equal(format.show_on_start_screen, true);
+  assert.equal(format.meshes, true);
+  assert.equal(format.box_uv, true);
+  assert.equal(format.paint_mode, true);
+  assert.equal(format.animation_mode, true);
+  assert.equal(format.bone_rig, true);
+});
+
+
+test('exports native Blockbench rotation and position keyframes per group', async () => {
+  const group = new FakeGroup('moving_part', 'moving-part');
+  const result = await runExport({
+    groups: [group],
+    animations: [nativeAnimation('move', [{
+      group,
+      keyframes: [
+        { time: 0.5, channel: 'rotation', data_points: [{ x: 10, y: 20, z: 30 }], interpolation: 'linear' },
+        { time: 0.5, channel: 'position', data_points: [{ x: 16, y: 0, z: -8 }], interpolation: 'linear' }
+      ]
+    }], 'once')]
+  });
+  const json = JSON.parse(result.files['assets/testmod/animation/test_block.json'].content);
+  const operation = json.move['0.5'][0].multiIndexOp;
+  assert.deepEqual(Array.from(operation.indices), [0]);
+  assert.deepEqual(Array.from(operation.rotate), [10, 20, 30]);
+  assert.deepEqual(Array.from(operation.translate), [1, 0, -0.5]);
+  assert.deepEqual(Array.from(operation.pivot), [0.5, 0.5, 0.5]);
+  assert.equal(json.move.endstate, 'reset');
+});
+
+test('rejects native scale keyframes instead of silently dropping unsupported transforms', async () => {
+  const group = new FakeGroup('scaled_part', 'scaled-part');
+  await assert.rejects(
+    runExport({ groups: [group], animations: [nativeAnimation('scale_test', [{
+      group, keyframes: [{ time: 0, channel: 'scale', data_points: [{ x: 2, y: 2, z: 2 }], interpolation: 'linear' }]
+    }])] }),
+    /FootLib does not support scale animation/
+  );
+});
+
+test('rejects native interpolation types that FootLib cannot represent', async () => {
+  const group = new FakeGroup('curved_part', 'curved-part');
+  await assert.rejects(
+    runExport({ groups: [group], animations: [nativeAnimation('curve_test', [{
+      group, keyframes: [{ time: 0, channel: 'rotation', data_points: [{ x: 0, y: 20, z: 0 }], interpolation: 'catmullrom' }]
+    }])] }),
+    /supports linear animation keyframes only/
+  );
 });
