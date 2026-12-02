@@ -175,3 +175,41 @@ function makeMesh(name, parent, tex) {
     }
   });
 }
+
+
+test('nested animated groups use the nearest animated group index', async () => {
+  const parent = new FakeGroup('parent', 'group-parent');
+  const child = new FakeGroup('child', 'group-child');
+  child.parent = parent;
+  const tex = texture('nested-texture');
+  const parentCube = makeCube('parent_cube', parent, cubeFace(tex));
+  const childCube = makeCube('child_cube', child, cubeFace(tex));
+  const result = await runExport({
+    cubes: [parentCube, childCube],
+    groups: [parent, child],
+    animations: [{
+      name: 'nested',
+      keyframes: [{
+        time: 0,
+        groups: ['group-parent', 'group-child'],
+        pivot: [0.5, 0.5, 0.5],
+        rotate: [0, 0, 0],
+        translate: [0, 0, 0],
+        easing: 'linear'
+      }]
+    }]
+  });
+
+  const mtl = result.files['assets/testmod/models/block/test_block.mtl'].content;
+  const obj = result.files['assets/testmod/models/block/test_block.obj'].content;
+  const materialBlocks = mtl.split('newmtl ').slice(1);
+  const indexByMaterial = new Map(materialBlocks.map(block => {
+    const lines = block.trim().split(/\\r?\\n/);
+    return [lines[0], Number(lines.find(line => line.startsWith('animPartIndex ')).split(' ')[1])];
+  }));
+  const uses = Array.from(obj.matchAll(/o (parent_cube|child_cube)[\\s\\S]*?usemtl ([^\\s]+)/g));
+  const exported = Object.fromEntries(uses.map(match => [match[1], indexByMaterial.get(match[2])]));
+
+  assert.equal(exported.parent_cube, 0);
+  assert.equal(exported.child_cube, 1);
+});
