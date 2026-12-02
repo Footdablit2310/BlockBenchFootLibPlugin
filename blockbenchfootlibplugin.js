@@ -1,5 +1,5 @@
 /*
- * FootLib Blockbench Exporter - standalone; no GeckoLib dependency.
+ * FootLib Blockbench Exporter.
  * Copyright (c) Footdablit2310
  * License: MIT
  */
