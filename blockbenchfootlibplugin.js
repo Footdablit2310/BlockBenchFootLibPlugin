@@ -292,7 +292,7 @@
             this.save();
           }
         },
-        template: \`
+        template: `
           <div style="padding:10px;overflow:auto;height:100%">
             <div style="display:flex;gap:6px;margin-bottom:10px">
               <select v-model.number="selectedAnimation" @change="selectedFrame=0;refreshGroups()" style="flex:1">
@@ -331,7 +331,7 @@
               </div>
             </div>
             <p v-else>No animations yet. Press + to create one.</p>
-          </div>\`
+          </div>`
       }
     });
   }
@@ -339,7 +339,7 @@
   Plugin.register(ID, {
     title: 'FootLib Exporter',
     author: 'Footdablit2310',
-    description: 'OBJ, MTL, textures, and group-based FootLib animations. No GeckoLib dependency.',
+    description: 'OBJ, MTL, textures, and group-based FootLib animations.',
     icon: 'icon-cube',
     version: '0.1.0',
     min_version: '5.1.0',
