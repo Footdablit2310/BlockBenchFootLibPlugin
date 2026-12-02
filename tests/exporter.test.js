@@ -204,10 +204,10 @@ test('nested animated groups use the nearest animated group index', async () => 
   const obj = result.files['assets/testmod/models/block/test_block.obj'].content;
   const materialBlocks = mtl.split('newmtl ').slice(1);
   const indexByMaterial = new Map(materialBlocks.map(block => {
-    const lines = block.trim().split(/\\r?\\n/);
+    const lines = block.trim().split(/\r?\n/);
     return [lines[0], Number(lines.find(line => line.startsWith('animPartIndex ')).split(' ')[1])];
   }));
-  const uses = Array.from(obj.matchAll(/o (parent_cube|child_cube)[\\s\\S]*?usemtl ([^\\s]+)/g));
+  const uses = Array.from(obj.matchAll(/o (parent_cube|child_cube)[\s\S]*?usemtl ([^\s]+)/g));
   const exported = Object.fromEntries(uses.map(match => [match[1], indexByMaterial.get(match[2])]));
 
   assert.equal(exported.parent_cube, 0);
