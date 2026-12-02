@@ -1,8 +1,6 @@
 # FootLib Blockbench Exporter
 
-A standalone Blockbench plugin for exporting models and group-based animations for [FootLib](https://github.com/Footdablit2310/FootLib).
-
-**This exporter targets FootLib's own OBJ/MTL animation-index and JSON formats.**
+A standalone Blockbench plugin for exporting models and group-based animations for [FootLib](https://github.com/Footdablit2310/FootLib). It has no GeckoLib dependency and writes FootLib's own OBJ/MTL and animation JSON formats.
 
 ## Compatibility
 
@@ -10,23 +8,23 @@ A standalone Blockbench plugin for exporting models and group-based animations f
 - Developed against Blockbench 5.2.4
 - JavaScript plugin; no build step is required to load it in Blockbench
 
-## Install for local testing
+## Install
 
 1. Download `blockbenchfootlibplugin.js`.
-2. In Blockbench, open **Plugins** and use **Load Plugin** (or drag the JS file into Blockbench).
-3. Reload plugins with `Ctrl+J` after editing the file.
+2. In Blockbench, open **Plugins** and choose **Load Plugin** (or drag the JavaScript file into Blockbench).
+3. Reload plugins with `Ctrl+J` after editing the plugin locally.
 
-## Current features
+## Features
 
 - Project-level namespace and block-name settings.
-- A dedicated **FootLib Animation** panel.
+- Dedicated **FootLib Animation** panel.
 - Named animations with `holdframe`, `reset`, and `loopandreverse` end states.
-- Keyframes with time in seconds, group selection, pivot, Euler rotation, translation, and easing.
-- Automatic assignment of integer animation indices to animated groups.
-- OBJ and MTL generation for standard Blockbench Cube and Mesh elements, with `animPartIndex` written into each generated MTL material.
-- MTL material variants are split by animation index when one source material is used by different groups.
-- PNG texture export, including collision-safe filenames for textures that share a display name.
-- One-click ZIP export.
+- Keyframes timed in seconds, with group selection, pivot, Euler rotation, translation, and easing.
+- Group-based animation indices. A nested group uses its own index when animated; otherwise, it inherits the nearest animated ancestor's index.
+- OBJ/MTL export for standard Blockbench Cube and Mesh elements.
+- MTL material variants split by animation index when one source texture is used by both animated and unanimated geometry.
+- PNG texture export with collision-safe filenames.
+- One-click ZIP export containing the model, materials, textures, and animation JSON.
 
 ## Export layout
 
@@ -46,7 +44,7 @@ assets/
             └── ...
 ```
 
-The MTL file carries the animation index. Animated groups receive non-negative indices; unanimated geometry uses `animPartIndex -1`. The OBJ group labels are informational and are not used by FootLib to identify animated parts.
+The MTL file carries the animation index. Animated parts receive non-negative indices; unanimated geometry uses `animPartIndex -1`. OBJ object/group labels are informational and are not used by FootLib to identify animated parts.
 
 ## Animation format
 
@@ -57,19 +55,22 @@ The exporter writes FootLib's animation JSON structure using `multiIndexOp` entr
 - `translate`
 - `easing`
 
-Scale is deliberately not exposed or exported: the current FootLib animation transform does not contain a scale field.
+Scale is intentionally not exposed or exported because FootLib's current animation transform does not contain a scale field.
 
-## Current limitations
+## Known limitations
 
-This is the initial implementation. Geometry export currently targets Blockbench Mesh elements; standard Cube-element conversion, advanced UV orientation validation, and round-trip import are not implemented yet. Verify exported geometry and UVs in your target Minecraft model pipeline before using it in a release build.
+- Unsupported custom outliner element types are skipped.
+- Concave custom mesh polygons are not triangulated by the plugin; verify that your target OBJ consumer accepts the exported polygon faces.
+- OBJ vertex normals are not emitted.
+- Importing OBJ/MTL files back into Blockbench is not implemented.
+- The automated tests use a mocked Blockbench runtime. They do not replace testing in Blockbench 5.1.0/5.2.4 or loading the resulting assets in Minecraft with FootLib.
 
 ## Development
 
-The repository includes Blockbench API typings for editor autocomplete:
+The repository includes Blockbench API typings for editor autocomplete. Install development dependencies with `npm install`, then run:
 
 ```bash
-npm install
-npm run check
+npm run validate
 ```
 
-The check script performs a JavaScript syntax check. It does not launch Blockbench or validate the generated OBJ/MTL/animation files against a running Minecraft instance.
+The validation command checks JavaScript syntax and runs the Node regression tests. It does not launch Blockbench or Minecraft.
