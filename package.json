@@ -4,7 +4,9 @@
   "description": "Standalone Blockbench exporter for FootLib OBJ, MTL, textures, and group-based animations",
   "main": "blockbenchfootlibplugin.js",
   "scripts": {
-    "check": "node --check blockbenchfootlibplugin.js"
+    "check": "node --check blockbenchfootlibplugin.js",
+    "test": "node --test",
+    "validate": "npm run check && npm test"
   },
   "keywords": [
     "blockbench",
