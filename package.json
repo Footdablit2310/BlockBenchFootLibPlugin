@@ -10,6 +10,6 @@
   "author": "",
   "license": "ISC",
   "devDependencies": {
-    "blockbench-types": "^5.2.1"
+    "blockbench-types": "5.x"
   }
 }
