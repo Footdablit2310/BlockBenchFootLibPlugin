@@ -146,6 +146,7 @@
       const textureId = texture && texture.uuid ? texture.uuid : 'untextured';
       const key = textureId + '|' + animationIndex;
       if (materials.has(key)) return materials.get(key);
+      exportTexture(texture);
       const base = safe(texture ? texture.name.replace(/\.[^.]+$/, '') : 'default_material').replace(/[/.]/g, '_');
       const suffix = texture && texture.uuid ? String(texture.uuid).replace(/[^a-z0-9]/gi, '').slice(0, 6) : 'none';
       const name = base + '_' + suffix + '__anim_' + animationIndex;
@@ -156,7 +157,6 @@
         resource: filename ? project.namespace + ':block/' + filename.replace(/\.png$/i, '') : null
       };
       materials.set(key, entry);
-      exportTexture(texture);
       return entry;
     }
 
@@ -180,8 +180,8 @@
 
       if (typeof Cube !== 'undefined' && element instanceof Cube) {
         if (typeof element.getGlobalVertexPositions !== 'function') continue;
+        if (element.mesh && typeof element.mesh.updateWorldMatrix === 'function') element.mesh.updateWorldMatrix(true, false);
         const positions = element.getGlobalVertexPositions();
-        const localBase = 0;
         for (const position of positions) {
           vertexLines.push('v ' + (position[0] / exportScale) + ' ' + (position[1] / exportScale) + ' ' + (position[2] / exportScale));
         }
@@ -221,6 +221,7 @@
       if (typeof Mesh !== 'undefined' && element instanceof Mesh) {
         const vertexKeys = Object.keys(element.vertices || {});
         const localIndices = new Map(vertexKeys.map((key, index) => [key, index]));
+        if (element.mesh && typeof element.mesh.updateWorldMatrix === 'function') element.mesh.updateWorldMatrix(true, false);
         const matrix = element.mesh && element.mesh.matrixWorld;
         for (const key of vertexKeys) {
           const position = element.vertices[key];
