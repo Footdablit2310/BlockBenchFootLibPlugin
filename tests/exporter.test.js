@@ -5,32 +5,30 @@ const vm = require('node:vm');
 
 const source = fs.readFileSync(require('node:path').join(__dirname, '..', 'blockbenchfootlibplugin.js'), 'utf8');
 
+class FakeGroup {
+  constructor(name, uuid) { this.name = name; this.uuid = uuid; this.parent = null; }
+}
+class FakeCube {
+  constructor(name, parent, face) {
+    this.name = name; this.parent = parent; this.export = true; this.visibility = true;
+    this.faces = { north: face }; this.mesh = null;
+  }
+  getGlobalVertexPositions() {
+    return [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]];
+  }
+}
+class FakeMesh {
+  constructor(name, parent, vertices, faces) {
+    this.name = name; this.parent = parent; this.vertices = vertices; this.faces = faces;
+    this.export = true; this.visibility = true; this.mesh = null;
+  }
+}
+
 function runExport({ cubes = [], meshes = [], groups = [], animations = [] } = {}) {
   const zipInstances = [];
   let pluginDefinition;
   let exportedArchive;
 
-  class FakeGroup {
-    constructor(name, uuid) { this.name = name; this.uuid = uuid; this.parent = null; }
-  }
-  class FakeCube {
-    constructor(name, parent, face) {
-      this.name = name; this.parent = parent; this.export = true; this.visibility = true;
-      this.faces = { north: face };
-    }
-    getGlobalVertexPositions() {
-      return [
-        [0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0],
-        [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]
-      ];
-    }
-  }
-  class FakeMesh {
-    constructor(name, parent, vertices, faces) {
-      this.name = name; this.parent = parent; this.vertices = vertices; this.faces = faces;
-      this.export = true; this.visibility = true; this.mesh = null;
-    }
-  }
   class FakeZip {
     constructor() { this.files = {}; zipInstances.push(this); }
     file(path, content, options) { this.files[path] = { content, options }; return this; }
@@ -117,8 +115,8 @@ function cubeFace(tex) {
 }
 
 test('exports cubes, group animation indices, MTL variants, and textures', async () => {
-  const animatedGroup = new FakeGroupForTest('animated', 'group-animated');
-  const staticGroup = new FakeGroupForTest('static', 'group-static');
+  const animatedGroup = new FakeGroup('animated', 'group-animated');
+  const staticGroup = new FakeGroup('static', 'group-static');
   const tex = texture('texture-uuid');
   const cubes = [
     makeCube('animated_cube', animatedGroup, cubeFace(tex)),
@@ -151,7 +149,7 @@ test('exports cubes, group animation indices, MTL variants, and textures', async
 });
 
 test('mesh UV coordinates are read by vertex key, not array offset', async () => {
-  const group = new FakeGroupForTest('mesh_group', 'mesh-group');
+  const group = new FakeGroup('mesh_group', 'mesh-group');
   const tex = texture('mesh-texture', 'mesh_texture');
   const mesh = makeMesh('triangle', group, tex);
   const result = await runExport({ meshes: [mesh], groups: [group] });
@@ -162,31 +160,18 @@ test('mesh UV coordinates are read by vertex key, not array offset', async () =>
   assert.match(obj, /f 1\/1 2\/2 3\/3/);
 });
 
-function FakeGroupForTest(name, uuid) {
-  this.name = name; this.uuid = uuid; this.parent = null;
-}
 function makeCube(name, parent, face) {
-  return {
-    __fakeCube: true, name, parent, export: true, visibility: true,
-    faces: { north: face },
-    getGlobalVertexPositions() {
-      return [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]];
-    }
-  };
+  return new FakeCube(name, parent, face);
 }
 function makeMesh(name, parent, tex) {
   const vertices = { a: [0,0,0], b: [8,0,0], c: [8,8,0] };
-  return {
-    __fakeMesh: true, name, parent, vertices, export: true, visibility: true,
-    faces: {
-      face: {
-        texture: tex.uuid,
-        vertices: ['a','b','c'],
-        uv: { a:[2,4], b:[8,12], c:[14,8] },
-        getSortedVertices() { return ['a','b','c']; },
-        getTexture() { return tex; }
-      }
-    },
-    mesh: null
-  };
+  return new FakeMesh(name, parent, vertices, {
+    face: {
+      texture: tex.uuid,
+      vertices: ['a','b','c'],
+      uv: { a:[2,4], b:[8,12], c:[14,8] },
+      getSortedVertices() { return ['a','b','c']; },
+      getTexture() { return tex; }
+    }
+  });
 }
