@@ -7,7 +7,6 @@
   'use strict';
   const ID = 'blockbenchfootlibplugin';
   const DEFAULTS = { namespace: 'examplemod', blockName: 'example_block' };
-  const parse = (v, fallback) => { try { return JSON.parse(v || ''); } catch (_) { return fallback; } };
   const safe = v => String(v || '').trim().toLowerCase().replace(/[^a-z0-9_./-]+/g, '_').replace(/^\/+|\/+$/g, '') || 'unnamed';
   const allGroups = () => typeof Group !== 'undefined' && Group.all ? Group.all : [];
   const allMeshes = () => typeof Mesh !== 'undefined' && Array.isArray(Mesh.all) ? Mesh.all : (typeof Outliner !== 'undefined' && Outliner.elements ? Outliner.elements.filter(e => e && e.type === 'mesh') : []);
