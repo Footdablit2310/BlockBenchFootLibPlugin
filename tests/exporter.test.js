@@ -155,9 +155,12 @@ test('exports cubes, group animation indices, MTL variants, and textures', async
   assert.equal((obj.match(/^v /gm) || []).length, 16);
   assert.equal((obj.match(/^f /gm) || []).length, 2);
   assert.match(mtl, /animPartIndex 0/);
-  assert.match(mtl, /animPartIndex -1/);
+  assert.match(mtl, /animPartIndex 1/);
   assert.equal(Object.keys(result.files).filter(path => path.startsWith(root + 'textures/block/')).length, 1);
-  assert.deepEqual(Array.from(animation.open['0'].length ? animation.open['0'][0].multiIndexOp.indices : []), [0]);
+  assert.deepEqual(animation.anchors.animated.parts, [0]);
+  assert.deepEqual(animation.anchors.static.parts, [1]);
+  assert.equal(animation.anchors.animated.parent, null);
+  assert.equal(animation.animations.open.tracks.animated[0].time, 0);
 });
 
 test('mesh UV coordinates are read by vertex key, not array offset', async () => {
@@ -189,7 +192,7 @@ function makeMesh(name, parent, tex) {
 }
 
 
-test('nested animated groups use the nearest animated group index', async () => {
+test('nested groups receive independent anchor indices', async () => {
   const parent = new FakeGroup('parent', 'group-parent');
   const child = new FakeGroup('child', 'group-child');
   child.parent = parent;
@@ -205,18 +208,15 @@ test('nested animated groups use the nearest animated group index', async () => 
     ])]
   });
 
+  const animation = JSON.parse(result.files['assets/testmod/animation/test_block.json'].content);
   const mtl = result.files['assets/testmod/models/block/test_block.mtl'].content;
-  const obj = result.files['assets/testmod/models/block/test_block.obj'].content;
-  const materialBlocks = mtl.split('newmtl ').slice(1);
-  const indexByMaterial = new Map(materialBlocks.map(block => {
-    const lines = block.trim().split(/\r?\n/);
-    return [lines[0], Number(lines.find(line => line.startsWith('animPartIndex ')).split(' ')[1])];
-  }));
-  const uses = Array.from(obj.matchAll(/o (parent_cube|child_cube)[\s\S]*?usemtl ([^\s]+)/g));
-  const exported = Object.fromEntries(uses.map(match => [match[1], indexByMaterial.get(match[2])]));
 
-  assert.equal(exported.parent_cube, 0);
-  assert.equal(exported.child_cube, 1);
+  assert.match(mtl, /animPartIndex 0/);
+  assert.match(mtl, /animPartIndex 1/);
+  assert.equal(animation.anchors.parent.parts[0], 0);
+  assert.equal(animation.anchors['parent/child'].parent, 'parent');
+  assert.equal(animation.anchors['parent/child'].parts[0], 1);
+  assert.deepEqual(Object.keys(animation.animations.nested.tracks).sort(), ['parent', 'parent/child']);
 });
 
 
@@ -248,13 +248,13 @@ test('exports native Blockbench rotation and position keyframes per group', asyn
     }], 'once')]
   });
   const json = JSON.parse(result.files['assets/testmod/animation/test_block.json'].content);
-  const operation = json.move['0.5'][0].multiIndexOp;
-  assert.deepEqual(Array.from(operation.indices), [0]);
-  assert.deepEqual(Array.from(operation.rotate), [10, 20, 30]);
-  assert.deepEqual(Array.from(operation.translate), [1, 0, -0.5]);
-  assert.deepEqual(Array.from(operation.pivot), [0.5, 0.5, 0.5]);
-  assert.equal(operation.interpolation, 'linear');
-  assert.equal(json.move.endstate, 'reset');
+  const track = json.animations.move.tracks.moving_part;
+  assert.deepEqual(Array.from(track[0].rotation), [10, 20, 30]);
+  assert.deepEqual(Array.from(track[0].translation), [1, 0, -0.5]);
+  assert.equal(track[0].time, 0.5);
+  assert.equal(track[0].interpolation, 'linear');
+  assert.deepEqual(Array.from(json.anchors.moving_part.pivot), [0.5, 0.5, 0.5]);
+  assert.equal(json.animations.move.end_state, 'reset');
 });
 
 test('rejects native scale keyframes instead of silently dropping unsupported transforms', async () => {
@@ -281,8 +281,8 @@ test('exports Blockbench Catmull-Rom interpolation using FootLib spelling', asyn
   });
 
   const json = JSON.parse(result.files['assets/testmod/animation/test_block.json'].content);
-  assert.equal(json.curve_test['0'][0].multiIndexOp.interpolation, 'catmull_rom');
-  assert.equal(json.curve_test['1'][0].multiIndexOp.interpolation, 'catmull_rom');
+  assert.equal(json.animations.curve_test.tracks.curved_part[0].interpolation, 'catmull_rom');
+  assert.equal(json.animations.curve_test.tracks.curved_part[1].interpolation, 'catmull_rom');
 });
 
 test('rejects Blockbench interpolation modes FootLib does not support', async () => {
@@ -308,4 +308,61 @@ test('rejects mismatched interpolation on rotation and position at the same time
     }])] }),
     /different interpolation modes/
   );
+});
+
+
+test('exports child tracks independently and preserves unanimated intermediate anchors', async () => {
+  const root = new FakeGroup('root', 'root-id');
+  const middle = new FakeGroup('middle', 'middle-id');
+  const child = new FakeGroup('child', 'child-id');
+  middle.parent = root;
+  child.parent = middle;
+  const result = await runExport({
+    groups: [root, middle, child],
+    animations: [nativeAnimation('nested_motion', [
+      { group: root, keyframes: [{ time: 0, channel: 'rotation', data_points: [{ x: 0, y: 0, z: 0 }], interpolation: 'linear' }] },
+      { group: child, keyframes: [{ time: 0, channel: 'rotation', data_points: [{ x: 0, y: 0, z: 15 }], interpolation: 'linear' }] }
+    ])]
+  });
+  const json = JSON.parse(result.files['assets/testmod/animation/test_block.json'].content);
+
+  assert.equal(json.anchors.root.parent, null);
+  assert.equal(json.anchors['root/middle'].parent, 'root');
+  assert.equal(json.anchors['root/middle/child'].parent, 'root/middle');
+  assert.deepEqual(Object.keys(json.animations.nested_motion.tracks).sort(), ['root', 'root/middle/child']);
+  assert.deepEqual(Array.from(json.animations.nested_motion.tracks['root/middle/child'][0].rotation), [0, 0, 15]);
+});
+
+test('rejects duplicate readable anchor paths', async () => {
+  const first = new FakeGroup('same_name', 'first-id');
+  const second = new FakeGroup('same_name', 'second-id');
+  await assert.rejects(
+    runExport({ groups: [first, second] }),
+    /same anchor ID/
+  );
+});
+
+test('rejects cyclic group hierarchies', async () => {
+  const first = new FakeGroup('first', 'first-id');
+  const second = new FakeGroup('second', 'second-id');
+  first.parent = second;
+  second.parent = first;
+  await assert.rejects(
+    runExport({ groups: [first, second] }),
+    /contains a cycle/
+  );
+});
+
+
+test('anchor part indices are stable regardless of Group.all ordering', async () => {
+  const zebra = new FakeGroup('zebra', 'zebra-id');
+  const alpha = new FakeGroup('alpha', 'alpha-id');
+  const first = await runExport({ groups: [zebra, alpha] });
+  const second = await runExport({ groups: [alpha, zebra] });
+  const firstJson = JSON.parse(first.files['assets/testmod/animation/test_block.json'].content);
+  const secondJson = JSON.parse(second.files['assets/testmod/animation/test_block.json'].content);
+
+  assert.deepEqual(firstJson.anchors, secondJson.anchors);
+  assert.deepEqual(firstJson.anchors.alpha.parts, []);
+  assert.deepEqual(firstJson.anchors.zebra.parts, []);
 });

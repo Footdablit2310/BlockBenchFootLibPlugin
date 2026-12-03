@@ -77,18 +77,59 @@
   }
 
   function groupIndices() {
-    const animated = new Set();
-    for (const animation of nativeAnimations()) {
-      for (const animator of Object.values(animation.animators || {})) {
-        const group = animatorGroup(animator);
-        if (!group) continue;
-        if (animatorKeyframes(animator).some(keyframe => ['rotation', 'position'].includes(keyframe.channel))) animated.add(group.uuid);
-      }
-    }
+    const groups = allGroups();
+    const groupSet = new Set(groups);
     const result = new Map();
-    let next = 0;
-    for (const group of allGroups()) if (animated.has(group.uuid)) result.set(group.uuid, next++);
-    return result;
+    const ids = new Map();
+    const uuidOwners = new Map();
+    const visiting = new Set();
+
+    for (const group of groups) {
+      if (!group || !group.uuid) throw new Error('Every exported Blockbench group must have a UUID.');
+      if (uuidOwners.has(group.uuid) && uuidOwners.get(group.uuid) !== group) {
+        throw new Error('Multiple Blockbench groups use the same UUID "' + group.uuid + '".');
+      }
+      uuidOwners.set(group.uuid, group);
+    }
+
+    function resolve(group) {
+      if (result.has(group.uuid)) return result.get(group.uuid);
+      if (visiting.has(group)) throw new Error('Group hierarchy contains a cycle at "' + (group.name || group.uuid) + '".');
+      visiting.add(group);
+
+      const parent = group.parent && groupSet.has(group.parent) ? group.parent : null;
+      if (group.parent && !parent && ((typeof Group !== 'undefined' && group.parent instanceof Group) || group.parent.type === 'group')) {
+        throw new Error('Group "' + (group.name || group.uuid) + '" has a parent that is not present in Group.all.');
+      }
+      const parentAnchor = parent ? resolve(parent) : null;
+      const segment = safe(group.name || 'group');
+      const id = parentAnchor ? parentAnchor.id + '/' + segment : segment;
+      if (ids.has(id) && ids.get(id) !== group.uuid) {
+        throw new Error('Two Blockbench groups resolve to the same anchor ID "' + id + '". Rename one of the groups so anchor paths are unique.');
+      }
+      const anchor = {
+        id,
+        index: -1,
+        parent: parentAnchor ? parentAnchor.id : null,
+        group
+      };
+      ids.set(id, group.uuid);
+      result.set(group.uuid, anchor);
+      visiting.delete(group);
+      return anchor;
+    }
+
+    for (const group of groups) resolve(group);
+
+    const ordered = Array.from(result.entries()).sort((a, b) =>
+      a[1].id < b[1].id ? -1 : a[1].id > b[1].id ? 1 : 0
+    );
+    const deterministic = new Map();
+    ordered.forEach(([uuid, anchor], index) => {
+      anchor.index = index;
+      deterministic.set(uuid, anchor);
+    });
+    return deterministic;
   }
 
   function faceTexture(face) {
@@ -111,12 +152,9 @@
   }
 
   function elementAnimationIndex(element, indices) {
-    let parent = element;
-    while (parent) {
-      if (indices.has(parent.uuid)) return indices.get(parent.uuid);
-      parent = parent.parent;
-    }
-    return -1;
+    const group = owningGroup(element);
+    const anchor = group && indices.get(group.uuid);
+    return anchor ? anchor.index : -1;
   }
 
   function modelElements() {
@@ -303,15 +341,35 @@
 
   function buildAnimationExport(project) {
     const indices = groupIndices();
-    const result = {};
     const exportScale = typeof Settings !== 'undefined' && Number(Settings.get('model_export_scale')) > 0
       ? Number(Settings.get('model_export_scale')) : 16;
+    const exportedElements = modelElements();
+    const anchors = {};
+
+    for (const anchor of indices.values()) {
+      const group = anchor.group;
+      const pivotSource = Array.isArray(group.origin) ? group.origin : [8, 8, 8];
+      const pivot = pivotSource.map(value => Number(value) / exportScale);
+      if (pivot.length !== 3 || !pivot.every(Number.isFinite)) {
+        throw new Error('Anchor "' + anchor.id + '" has an invalid Blockbench group origin.');
+      }
+      const ownsGeometry = exportedElements.some(element => owningGroup(element) === group);
+      anchors[anchor.id] = {
+        parent: anchor.parent,
+        pivot,
+        parts: ownsGeometry ? [anchor.index] : []
+      };
+    }
+
+    const animations = {};
 
     function vectorFrom(keyframe) {
       const point = keyframe && Array.isArray(keyframe.data_points) ? keyframe.data_points[0] : null;
       if (!point) return [0, 0, 0];
       const values = [point.x, point.y, point.z].map(Number);
-      if (!values.every(Number.isFinite)) throw new Error('FootLib export cannot convert expression-based or non-numeric animation keyframes.');
+      if (!values.every(Number.isFinite)) {
+        throw new Error('FootLib export cannot convert expression-based or non-numeric animation keyframes.');
+      }
       return values;
     }
 
@@ -320,20 +378,30 @@
         .trim()
         .toLowerCase()
         .replace(/[- ]/g, '_');
-
       if (interpolation === 'linear') return 'linear';
       if (interpolation === 'catmullrom' || interpolation === 'catmull_rom') return 'catmull_rom';
-
       throw new Error(
         'FootLib cannot export the "' + interpolation + '" Blockbench interpolation. ' +
         'Supported interpolation modes are Linear and Catmull-Rom.'
       );
     }
 
-    for (const animation of nativeAnimations()) {
-      const animationData = {
-        endstate: animation.loop === 'hold' ? 'holdframe' : animation.loop === 'loop' ? 'loopandreverse' : 'reset'
-      };
+    const orderedAnimations = nativeAnimations().slice().sort((a, b) => {
+      const left = safe(a.name || 'animation');
+      const right = safe(b.name || 'animation');
+      return left < right ? -1 : left > right ? 1 : 0;
+    });
+    const animationNames = new Set();
+
+    for (const animation of orderedAnimations) {
+      const animationName = safe(animation.name || 'animation');
+      if (animationNames.has(animationName)) {
+        throw new Error('Multiple Blockbench animations resolve to the same exported name "' + animationName + '".');
+      }
+      animationNames.add(animationName);
+      const tracks = {};
+      let latestKeyframeTime = 0;
+
       for (const animator of Object.values(animation.animators || {})) {
         const group = animatorGroup(animator);
         const keyframes = animatorKeyframes(animator);
@@ -341,54 +409,71 @@
           throw new Error('FootLib does not support scale animation. Remove scale keyframes from group "' + (group && (group.name || group.uuid) || animator.uuid) + '" before exporting.');
         }
         if (!group || !indices.has(group.uuid)) continue;
-        const groupIndex = indices.get(group.uuid);
-        const pivotSource = Array.isArray(group.origin) ? group.origin : [8, 8, 8];
-        const pivot = pivotSource.map(value => Number(value) / exportScale);
+
+        const anchor = indices.get(group.uuid);
         const byTime = new Map();
 
         for (const keyframe of keyframes) {
           const channel = keyframe.channel;
           if (channel !== 'rotation' && channel !== 'position') continue;
-          const time = Math.max(0, Number(keyframe.time) || 0);
+          const time = Number(keyframe.time);
+          if (!Number.isFinite(time) || time < 0) {
+            throw new Error('Animation "' + (animation.name || 'animation') + '" has an invalid keyframe time in group "' + anchor.id + '".');
+          }
+          latestKeyframeTime = Math.max(latestKeyframeTime, time);
           const interpolation = interpolationOf(keyframe);
           const frame = byTime.get(time) || {
-            rotate: [0, 0, 0],
-            translate: [0, 0, 0],
+            rotation: [0, 0, 0],
+            translation: [0, 0, 0],
             interpolation
           };
 
           if (frame.interpolation !== interpolation) {
             throw new Error(
-              'Group "' + (group.name || group.uuid) + '" has rotation and position keyframes at ' +
-              time + ' seconds with different interpolation modes. FootLib requires both channels ' +
-              'at the same timestamp to use the same interpolation.'
+              'Group "' + anchor.id + '" has rotation and position keyframes at ' +
+              time + ' seconds with different interpolation modes. Both channels at the same timestamp must use the same interpolation.'
             );
           }
 
           const vector = vectorFrom(keyframe);
-          if (channel === 'rotation') frame.rotate = vector;
-          if (channel === 'position') frame.translate = vector.map(value => value / exportScale);
+          if (channel === 'rotation') frame.rotation = vector;
+          if (channel === 'position') frame.translation = vector.map(value => value / exportScale);
           byTime.set(time, frame);
         }
 
-        for (const [time, frame] of byTime) {
-          const key = String(time);
-          if (!animationData[key]) animationData[key] = [];
-          animationData[key].push({
-            multiIndexOp: {
-              indices: [groupIndex],
-              pivot,
-              rotate: frame.rotate,
-              translate: frame.translate,
-              easing: 'linear',
+        if (byTime.size) {
+          tracks[anchor.id] = Array.from(byTime.entries())
+            .sort((a, b) => a[0] - b[0])
+            .map(([time, frame]) => ({
+              time,
+              rotation: frame.rotation,
+              translation: frame.translation,
               interpolation: frame.interpolation
-            }
-          });
+            }));
         }
       }
-      result[safe(animation.name || 'animation')] = animationData;
+
+      const nativeDuration = Number(animation.length);
+      const duration = Number.isFinite(nativeDuration) && nativeDuration >= 0
+        ? Math.max(nativeDuration, latestKeyframeTime)
+        : latestKeyframeTime;
+      const endState = animation.loop === 'hold'
+        ? 'hold'
+        : animation.loop === 'loop'
+          ? 'loop_reverse'
+          : 'reset';
+
+      const orderedTracks = {};
+      for (const anchorId of Object.keys(tracks).sort()) orderedTracks[anchorId] = tracks[anchorId];
+
+      animations[animationName] = {
+        duration,
+        end_state: endState,
+        tracks: orderedTracks
+      };
     }
-    return JSON.stringify(result, null, 2);
+
+    return JSON.stringify({ anchors, animations }, null, 2);
   }
 
   async function autoExport() {
@@ -402,8 +487,8 @@
     }
     const project = settings();
     const zip = new JSZip();
-    buildModelExport(project, zip);
     try {
+      buildModelExport(project, zip);
       zip.file('assets/' + project.namespace + '/animation/' + project.blockName + '.json', buildAnimationExport(project));
     } catch (error) {
       Blockbench.showMessageBox({ title: 'Unsupported FootLib animation', message: String(error && error.message || error) });
@@ -414,8 +499,9 @@
       'OBJ: assets/' + project.namespace + '/models/block/' + project.blockName + '.obj\n' +
       'MTL: assets/' + project.namespace + '/models/block/' + project.blockName + '.mtl\n' +
       'Animation: assets/' + project.namespace + '/animation/' + project.blockName + '.json\n\n' +
-      'Animation group indices are stored in MTL animPartIndex values. Unanimated materials use -1.\n' +
-      'Scale is not exported because the current FootLib animation transform does not support scale.\n');
+      'Each Blockbench group is exported as a named animation anchor. MTL animPartIndex values identify anchor parts.\n' +
+      'Nested groups inherit parent transforms and retain independent local animation tracks.\n' +
+      'Scale is not exported because FootLib animation transforms do not support scale.\n');
     try {
       const blob = await zip.generateAsync({ type: 'blob' });
       Blockbench.export({ type: 'ZIP Archive', extensions: ['zip'], savetype: 'zip', name: project.blockName + '_footlib_export', content: blob });
@@ -435,7 +521,7 @@
     if (typeof ModelFormat === 'undefined') return;
     footlibFormat = new ModelFormat('footlib_model', {
       name: 'FootLib Model',
-      description: 'Blockbench format for creating FootLib OBJ/MTL models and native group-based animations.',
+      description: 'Blockbench format for creating FootLib OBJ/MTL models and named, hierarchical group animations.',
       icon: 'icon-cube',
       category: 'minecraft',
       target: ['Minecraft: Java Edition'],
@@ -461,9 +547,9 @@
   Plugin.register(ID, {
     title: 'FootLib Exporter',
     author: 'Footdablit2310',
-    description: 'OBJ, MTL, textures, and native Blockbench group animations converted to FootLib JSON.',
+    description: 'OBJ, MTL, textures, and native Blockbench group hierarchies exported as named FootLib animation anchors.',
     icon: 'icon-cube',
-    version: '0.1.0',
+    version: '0.2.0',
     min_version: '5.1.0',
     variant: 'both',
     repository: 'https://github.com/Footdablit2310/BlockBenchFootLibPlugin',
