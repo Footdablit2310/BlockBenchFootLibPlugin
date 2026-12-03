@@ -78,6 +78,7 @@ Each track is an ordered array of keyframes:
             "time": 3.0,
             "rotation": [0, 0, 90],
             "translation": [0, 0, 0],
+            "easing": "linear",
             "interpolation": "catmull_rom"
           }
         ]
@@ -87,7 +88,7 @@ Each track is an ordered array of keyframes:
 }
 ```
 
-Keyframe time is measured in seconds. Rotation is Euler XYZ in degrees. Translation and pivot are exported in model units. Supported interpolation modes are Linear and Catmull-Rom; unsupported modes and expression-based keyframes are rejected with an actionable error. The interpolation value belongs to the segment starting at that keyframe.
+Keyframe time is measured in seconds. Rotation is Euler XYZ in degrees. Translation and pivot are exported in model units. Supported interpolation modes are Linear and Catmull-Rom; unsupported modes and expression-based keyframes are rejected with an actionable error. The interpolation and easing values belong to the segment starting at that keyframe. The exporter currently writes explicit `linear` easing for every keyframe.
 
 Blockbench loop modes map to `hold`, `reset`, and `loop_reverse`. `loop_reverse` is ping-pong playback, not a conventional repeating loop.
 

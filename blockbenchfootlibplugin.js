@@ -448,6 +448,7 @@
               time,
               rotation: frame.rotation,
               translation: frame.translation,
+              easing: 'linear',
               interpolation: frame.interpolation
             }));
         }

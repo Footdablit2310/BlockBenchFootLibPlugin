@@ -253,6 +253,7 @@ test('exports native Blockbench rotation and position keyframes per group', asyn
   assert.deepEqual(Array.from(track[0].translation), [1, 0, -0.5]);
   assert.equal(track[0].time, 0.5);
   assert.equal(track[0].interpolation, 'linear');
+  assert.equal(track[0].easing, 'linear');
   assert.deepEqual(Array.from(json.anchors.moving_part.pivot), [0.5, 0.5, 0.5]);
   assert.equal(json.animations.move.end_state, 'reset');
 });
@@ -282,6 +283,7 @@ test('exports Blockbench Catmull-Rom interpolation using FootLib spelling', asyn
 
   const json = JSON.parse(result.files['assets/testmod/animation/test_block.json'].content);
   assert.equal(json.animations.curve_test.tracks.curved_part[0].interpolation, 'catmull_rom');
+  assert.equal(json.animations.curve_test.tracks.curved_part[0].easing, 'linear');
   assert.equal(json.animations.curve_test.tracks.curved_part[1].interpolation, 'catmull_rom');
 });
 
@@ -365,4 +367,24 @@ test('anchor part indices are stable regardless of Group.all ordering', async ()
   assert.deepEqual(firstJson.anchors, secondJson.anchors);
   assert.deepEqual(firstJson.anchors.alpha.parts, []);
   assert.deepEqual(firstJson.anchors.zebra.parts, []);
+});
+
+
+test('exports explicit linear easing for every keyframe', async () => {
+  const group = new FakeGroup('eased_part', 'eased-part');
+  const result = await runExport({
+    groups: [group],
+    animations: [nativeAnimation('easing_test', [{
+      group,
+      keyframes: [
+        { time: 0, channel: 'rotation', data_points: [{ x: 0, y: 0, z: 0 }], interpolation: 'linear' },
+        { time: 1, channel: 'rotation', data_points: [{ x: 0, y: 30, z: 0 }], interpolation: 'linear' }
+      ]
+    }])]
+  });
+  const json = JSON.parse(result.files['assets/testmod/animation/test_block.json'].content);
+  const frames = json.animations.easing_test.tracks.eased_part;
+
+  assert.equal(frames.length, 2);
+  assert.deepEqual(frames.map(frame => frame.easing), ['linear', 'linear']);
 });
