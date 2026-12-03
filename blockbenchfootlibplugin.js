@@ -517,7 +517,7 @@
     author: 'Footdablit2310',
     description: 'OBJ, MTL, textures, and native Blockbench group hierarchies exported as named FootLib animation anchors.',
     icon: 'icon-cube',
-    version: '0.1.0',
+    version: '0.2.0',
     min_version: '5.1.0',
     variant: 'both',
     repository: 'https://github.com/Footdablit2310/BlockBenchFootLibPlugin',
