@@ -1,6 +1,6 @@
 # FootLib Blockbench Exporter
 
-A standalone Blockbench plugin that adds a native **FootLib Model** project format for creating models and group-based animations for [FootLib](https://github.com/Footdablit2310/FootLib). It has no GeckoLib dependency and writes FootLib's own OBJ/MTL and animation JSON formats.
+A standalone Blockbench plugin that adds a native **FootLib Model** project format for creating OBJ/MTL models and hierarchical group animations for [FootLib](https://github.com/Footdablit2310/FootLib). It has no GeckoLib dependency.
 
 ## Compatibility
 
@@ -16,23 +16,82 @@ A standalone Blockbench plugin that adds a native **FootLib Model** project form
 
 ## Features
 
-- A dedicated **FootLib Model** format shown in Blockbench's new-project format list and start screen.
-- Standard Blockbench `.bbmodel` project saving, with FootLib-specific export through Auto Export.
-- Uses Blockbench's native animation editor and timeline; native group animations are exported to FootLib JSON.
+- Dedicated **FootLib Model** project format.
+- Standard Blockbench `.bbmodel` project saving.
+- Native Blockbench animation editor and timeline.
 - Project-level namespace and block-name settings.
-- Group-based animation indices. A nested group uses its own index when animated; otherwise, it inherits the nearest animated ancestor's index.
+- Every Blockbench group exports as a named animation anchor.
+- Nested groups preserve their parent relationship, even when a group has no animation track of its own.
+- Every anchor owns its direct OBJ animation part indices; multiple material variants can reference the same part index.
 - OBJ/MTL export for standard Blockbench Cube and Mesh elements.
-- MTL material variants split by animation index when one source texture is used by both animated and unanimated geometry.
 - PNG texture export with collision-safe filenames.
-- One-click ZIP export containing the model, materials, textures, and animation JSON.
+- One-click ZIP export containing model, materials, textures, and animation JSON.
 
-## Animation support
+## Animation hierarchy
 
-- Create and edit animations in Blockbench's built-in Animate workspace. The FootLib format enables Blockbench animation mode and group/bone animators.
-- Native group rotation and position keyframes are converted to FootLib `multiIndexOp` entries. Group pivots are read from each Blockbench group's origin.
-- Loop modes map as `hold` → `holdframe`, `once` → `reset`, and `loop` → `loopandreverse` (ping-pong; this is the closest FootLib mode, not a normal repeating loop).
-- FootLib does not support scale transforms, so scale keyframes cause an explicit export error rather than being silently ignored.
-- Linear and Catmull-Rom interpolation are exported directly to FootLib. Other Blockbench interpolation modes and expression-based keyframes are rejected with an actionable error.
+The exporter uses readable group paths as anchor IDs. For example, a group named `warning_lights` nested inside `main_arm` becomes `main_arm/warning_lights`. Renaming or moving a group changes its exported anchor path; duplicate paths are rejected rather than silently producing unstable identifiers.
+
+Every anchor contains:
+
+- `parent`: parent anchor ID, or `null` for a root.
+- `pivot`: Blockbench group origin converted to model units.
+- `parts`: the OBJ animation part indices owned directly by the group. Groups without direct geometry have an empty list and can still act as parents.
+
+A group animator writes a local animation track under its anchor ID. The runtime composes transforms as **parent world transform × child local transform**. A child therefore inherits its parent's motion while its own track remains independently evaluated. A child without a track still inherits the parent transform.
+
+## Animation JSON
+
+The exporter writes one deterministic JSON document with two top-level sections:
+
+- `anchors`: the complete group hierarchy and geometry ownership.
+- `animations`: named animations, duration, end state, and anchor tracks.
+
+Each track is an ordered array of keyframes:
+
+```json
+{
+  "anchors": {
+    "main_arm": {
+      "parent": null,
+      "pivot": [0.5, 0.8, 0.5],
+      "parts": [0]
+    },
+    "main_arm/warning_lights": {
+      "parent": "main_arm",
+      "pivot": [0.4, 5.0, 0.8],
+      "parts": [1]
+    }
+  },
+  "animations": {
+    "zamykanie": {
+      "duration": 3.0,
+      "end_state": "hold",
+      "tracks": {
+        "main_arm": [
+          {
+            "time": 0.0,
+            "rotation": [0, 0, 0],
+            "translation": [0, 0, 0],
+            "interpolation": "linear"
+          },
+          {
+            "time": 3.0,
+            "rotation": [0, 0, 90],
+            "translation": [0, 0, 0],
+            "interpolation": "catmull_rom"
+          }
+        ]
+      }
+    }
+  }
+}
+```
+
+Keyframe time is measured in seconds. Rotation is Euler XYZ in degrees. Translation and pivot are exported in model units. Supported interpolation modes are Linear and Catmull-Rom; unsupported modes and expression-based keyframes are rejected with an actionable error. The interpolation value belongs to the segment starting at that keyframe.
+
+Blockbench loop modes map to `hold`, `reset`, and `loop_reverse`. `loop_reverse` is ping-pong playback, not a conventional repeating loop.
+
+Scale keyframes are rejected because FootLib animation transforms do not support scale. Rotation and position channels at the same timestamp must use the same interpolation mode.
 
 ## Export layout
 
@@ -52,34 +111,22 @@ assets/
             └── ...
 ```
 
-The MTL file carries the animation index. Animated parts receive non-negative indices; unanimated geometry uses `animPartIndex -1`. OBJ object/group labels are informational and are not used by FootLib to identify animated parts.
-
-## Animation format
-
-The exporter writes FootLib's animation JSON structure using `multiIndexOp` entries. Keyframe time is measured in seconds. Supported fields are:
-
-- `pivot`
-- `rotate` (Euler XYZ degrees)
-- `translate`
-- `easing` is emitted as `linear`.
-- `interpolation` is emitted as `linear` or `catmull_rom`, matching the Blockbench keyframe interpolation.
-
-Scale is intentionally not exported because FootLib's animation transform does not contain a scale field. Catmull-Rom keyframes are exported as `interpolation: "catmull_rom"`; other interpolation modes are rejected rather than approximated. When rotation and position keyframes share a timestamp for one group, they must use the same interpolation mode because FootLib stores one complete transform per keyframe.
+MTL `animPartIndex` values connect OBJ materials to anchor parts. All material variants belonging to the same Blockbench group share that group's part index. Geometry outside a group remains unanimated with index `-1`.
 
 ## Known limitations
 
 - Unsupported custom outliner element types are skipped.
-- Concave custom mesh polygons are not triangulated by the plugin; verify that your target OBJ consumer accepts the exported polygon faces.
+- Concave custom mesh polygons are not triangulated.
 - OBJ vertex normals are not emitted.
 - Importing OBJ/MTL files back into Blockbench is not implemented.
-- The automated tests use a mocked Blockbench runtime. They do not replace testing in Blockbench 5.1.0/5.2.4 or loading the resulting assets in Minecraft with FootLib.
+- Automated tests use a mocked Blockbench runtime and do not replace in-editor or in-game testing.
 
 ## Development
 
-The repository includes Blockbench API typings for editor autocomplete. Install development dependencies with `npm install`, then run:
+Install development dependencies with `npm install`, then run:
 
 ```bash
 npm run validate
 ```
 
-The validation command checks JavaScript syntax and runs the Node regression tests. It does not launch Blockbench or Minecraft.
+This checks JavaScript syntax and runs the Node regression tests. It does not launch Blockbench or Minecraft.
