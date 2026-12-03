@@ -316,10 +316,18 @@
     }
 
     function interpolationOf(keyframe) {
-      const interpolation = keyframe.interpolation || 'linear';
-      if (interpolation !== 'linear') {
-        throw new Error('FootLib currently supports linear animation keyframes only. Change the "' + interpolation + '" keyframe interpolation to Linear before exporting.');
-      }
+      const interpolation = String(keyframe.interpolation || 'linear')
+        .trim()
+        .toLowerCase()
+        .replace(/[- ]/g, '_');
+
+      if (interpolation === 'linear') return 'linear';
+      if (interpolation === 'catmullrom' || interpolation === 'catmull_rom') return 'catmull_rom';
+
+      throw new Error(
+        'FootLib cannot export the "' + interpolation + '" Blockbench interpolation. ' +
+        'Supported interpolation modes are Linear and Catmull-Rom.'
+      );
     }
 
     for (const animation of nativeAnimations()) {
@@ -342,8 +350,21 @@
           const channel = keyframe.channel;
           if (channel !== 'rotation' && channel !== 'position') continue;
           const time = Math.max(0, Number(keyframe.time) || 0);
-          interpolationOf(keyframe);
-          const frame = byTime.get(time) || { rotate: [0, 0, 0], translate: [0, 0, 0] };
+          const interpolation = interpolationOf(keyframe);
+          const frame = byTime.get(time) || {
+            rotate: [0, 0, 0],
+            translate: [0, 0, 0],
+            interpolation
+          };
+
+          if (frame.interpolation !== interpolation) {
+            throw new Error(
+              'Group "' + (group.name || group.uuid) + '" has rotation and position keyframes at ' +
+              time + ' seconds with different interpolation modes. FootLib requires both channels ' +
+              'at the same timestamp to use the same interpolation.'
+            );
+          }
+
           const vector = vectorFrom(keyframe);
           if (channel === 'rotation') frame.rotate = vector;
           if (channel === 'position') frame.translate = vector.map(value => value / exportScale);
@@ -359,7 +380,8 @@
               pivot,
               rotate: frame.rotate,
               translate: frame.translate,
-              easing: 'linear'
+              easing: 'linear',
+              interpolation: frame.interpolation
             }
           });
         }

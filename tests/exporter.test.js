@@ -253,6 +253,7 @@ test('exports native Blockbench rotation and position keyframes per group', asyn
   assert.deepEqual(Array.from(operation.rotate), [10, 20, 30]);
   assert.deepEqual(Array.from(operation.translate), [1, 0, -0.5]);
   assert.deepEqual(Array.from(operation.pivot), [0.5, 0.5, 0.5]);
+  assert.equal(operation.interpolation, 'linear');
   assert.equal(json.move.endstate, 'reset');
 });
 
@@ -266,12 +267,45 @@ test('rejects native scale keyframes instead of silently dropping unsupported tr
   );
 });
 
-test('rejects native interpolation types that FootLib cannot represent', async () => {
+test('exports Blockbench Catmull-Rom interpolation using FootLib spelling', async () => {
   const group = new FakeGroup('curved_part', 'curved-part');
+  const result = await runExport({
+    groups: [group],
+    animations: [nativeAnimation('curve_test', [{
+      group,
+      keyframes: [
+        { time: 0, channel: 'rotation', data_points: [{ x: 0, y: 0, z: 0 }], interpolation: 'catmullrom' },
+        { time: 1, channel: 'rotation', data_points: [{ x: 0, y: 45, z: 0 }], interpolation: 'catmull_rom' }
+      ]
+    }])]
+  });
+
+  const json = JSON.parse(result.files['assets/testmod/animation/test_block.json'].content);
+  assert.equal(json.curve_test['0'][0].multiIndexOp.interpolation, 'catmull_rom');
+  assert.equal(json.curve_test['1'][0].multiIndexOp.interpolation, 'catmull_rom');
+});
+
+test('rejects Blockbench interpolation modes FootLib does not support', async () => {
+  const group = new FakeGroup('unsupported_curve', 'unsupported-curve');
   await assert.rejects(
-    runExport({ groups: [group], animations: [nativeAnimation('curve_test', [{
-      group, keyframes: [{ time: 0, channel: 'rotation', data_points: [{ x: 0, y: 20, z: 0 }], interpolation: 'catmullrom' }]
+    runExport({ groups: [group], animations: [nativeAnimation('unsupported', [{
+      group,
+      keyframes: [{ time: 0, channel: 'rotation', data_points: [{ x: 0, y: 20, z: 0 }], interpolation: 'bezier' }]
     }])] }),
-    /supports linear animation keyframes only/
+    /Supported interpolation modes are Linear and Catmull-Rom/
+  );
+});
+
+test('rejects mismatched interpolation on rotation and position at the same timestamp', async () => {
+  const group = new FakeGroup('mixed_curve', 'mixed-curve');
+  await assert.rejects(
+    runExport({ groups: [group], animations: [nativeAnimation('mixed', [{
+      group,
+      keyframes: [
+        { time: 0, channel: 'rotation', data_points: [{ x: 0, y: 20, z: 0 }], interpolation: 'catmullrom' },
+        { time: 0, channel: 'position', data_points: [{ x: 0, y: 0, z: 0 }], interpolation: 'linear' }
+      ]
+    }])] }),
+    /different interpolation modes/
   );
 });
