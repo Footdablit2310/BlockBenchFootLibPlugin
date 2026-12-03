@@ -32,7 +32,7 @@ A standalone Blockbench plugin that adds a native **FootLib Model** project form
 - Native group rotation and position keyframes are converted to FootLib `multiIndexOp` entries. Group pivots are read from each Blockbench group's origin.
 - Loop modes map as `hold` → `holdframe`, `once` → `reset`, and `loop` → `loopandreverse` (ping-pong; this is the closest FootLib mode, not a normal repeating loop).
 - FootLib does not support scale transforms, so scale keyframes cause an explicit export error rather than being silently ignored.
-- FootLib currently supports linear keyframes only; non-linear interpolation and expression-based keyframes are rejected with an actionable error.
+- Linear and Catmull-Rom interpolation are exported directly to FootLib. Other Blockbench interpolation modes and expression-based keyframes are rejected with an actionable error.
 
 ## Export layout
 
@@ -61,9 +61,10 @@ The exporter writes FootLib's animation JSON structure using `multiIndexOp` entr
 - `pivot`
 - `rotate` (Euler XYZ degrees)
 - `translate`
-- `easing` is emitted as `linear` for supported native linear keyframes.
+- `easing` is emitted as `linear`.
+- `interpolation` is emitted as `linear` or `catmull_rom`, matching the Blockbench keyframe interpolation.
 
-Scale is intentionally not exported because FootLib's current animation transform does not contain a scale field. Non-linear Blockbench interpolation is rejected rather than approximated.
+Scale is intentionally not exported because FootLib's animation transform does not contain a scale field. Catmull-Rom keyframes are exported as `interpolation: "catmull_rom"`; other interpolation modes are rejected rather than approximated. When rotation and position keyframes share a timestamp for one group, they must use the same interpolation mode because FootLib stores one complete transform per keyframe.
 
 ## Known limitations
 
