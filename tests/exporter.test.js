@@ -352,3 +352,17 @@ test('rejects cyclic group hierarchies', async () => {
     /contains a cycle/
   );
 });
+
+
+test('anchor part indices are stable regardless of Group.all ordering', async () => {
+  const zebra = new FakeGroup('zebra', 'zebra-id');
+  const alpha = new FakeGroup('alpha', 'alpha-id');
+  const first = await runExport({ groups: [zebra, alpha] });
+  const second = await runExport({ groups: [alpha, zebra] });
+  const firstJson = JSON.parse(first.files['assets/testmod/animation/test_block.json'].content);
+  const secondJson = JSON.parse(second.files['assets/testmod/animation/test_block.json'].content);
+
+  assert.deepEqual(firstJson.anchors, secondJson.anchors);
+  assert.deepEqual(firstJson.anchors.alpha.parts, []);
+  assert.deepEqual(firstJson.anchors.zebra.parts, []);
+});
