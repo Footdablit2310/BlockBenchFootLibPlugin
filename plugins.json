@@ -1,0 +1,17 @@
+{
+  "blockbenchfootlibplugin": {
+    "title": "FootLib Exporter",
+    "author": "Footdablit2310",
+    "description": "OBJ, MTL, textures, and native Blockbench group animations converted to FootLib JSON.",
+    "icon": "icon-cube",
+    "version": "0.1.0",
+    "min_version": "5.0.0",
+    "variant": "both",
+    "repository": "https://github.com/Footdablit2310/BlockBenchFootLibPlugin",
+    "tags": [
+      "Minecraft: Java Edition",
+      "Format",
+      "Exporter"
+    ]
+  }
+}
