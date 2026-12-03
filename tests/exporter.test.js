@@ -192,7 +192,7 @@ function makeMesh(name, parent, tex) {
 }
 
 
-test('nested animated groups use the nearest animated group index', async () => {
+test('nested groups receive independent anchor indices', async () => {
   const parent = new FakeGroup('parent', 'group-parent');
   const child = new FakeGroup('child', 'group-child');
   child.parent = parent;
