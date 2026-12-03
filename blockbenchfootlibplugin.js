@@ -81,10 +81,18 @@
     const groupSet = new Set(groups);
     const result = new Map();
     const ids = new Map();
+    const uuidOwners = new Map();
     const visiting = new Set();
 
-    function resolve(group) {
+    for (const group of groups) {
       if (!group || !group.uuid) throw new Error('Every exported Blockbench group must have a UUID.');
+      if (uuidOwners.has(group.uuid) && uuidOwners.get(group.uuid) !== group) {
+        throw new Error('Multiple Blockbench groups use the same UUID "' + group.uuid + '".');
+      }
+      uuidOwners.set(group.uuid, group);
+    }
+
+    function resolve(group) {
       if (result.has(group.uuid)) return result.get(group.uuid);
       if (visiting.has(group)) throw new Error('Group hierarchy contains a cycle at "' + (group.name || group.uuid) + '".');
       visiting.add(group);
@@ -101,7 +109,7 @@
       }
       const anchor = {
         id,
-        index: result.size,
+        index: -1,
         parent: parentAnchor ? parentAnchor.id : null,
         group
       };
@@ -112,7 +120,16 @@
     }
 
     for (const group of groups) resolve(group);
-    return result;
+
+    const ordered = Array.from(result.entries()).sort((a, b) =>
+      a[1].id < b[1].id ? -1 : a[1].id > b[1].id ? 1 : 0
+    );
+    const deterministic = new Map();
+    ordered.forEach(([uuid, anchor], index) => {
+      anchor.index = index;
+      deterministic.set(uuid, anchor);
+    });
+    return deterministic;
   }
 
   function faceTexture(face) {
@@ -369,7 +386,19 @@
       );
     }
 
-    for (const animation of nativeAnimations()) {
+    const orderedAnimations = nativeAnimations().slice().sort((a, b) => {
+      const left = safe(a.name || 'animation');
+      const right = safe(b.name || 'animation');
+      return left < right ? -1 : left > right ? 1 : 0;
+    });
+    const animationNames = new Set();
+
+    for (const animation of orderedAnimations) {
+      const animationName = safe(animation.name || 'animation');
+      if (animationNames.has(animationName)) {
+        throw new Error('Multiple Blockbench animations resolve to the same exported name "' + animationName + '".');
+      }
+      animationNames.add(animationName);
       const tracks = {};
       let latestKeyframeTime = 0;
 
@@ -434,10 +463,13 @@
           ? 'loop_reverse'
           : 'reset';
 
-      animations[safe(animation.name || 'animation')] = {
+      const orderedTracks = {};
+      for (const anchorId of Object.keys(tracks).sort()) orderedTracks[anchorId] = tracks[anchorId];
+
+      animations[animationName] = {
         duration,
         end_state: endState,
-        tracks
+        tracks: orderedTracks
       };
     }
 
