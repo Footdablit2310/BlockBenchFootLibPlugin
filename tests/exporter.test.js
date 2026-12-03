@@ -214,8 +214,8 @@ test('nested groups receive independent anchor indices', async () => {
   assert.match(mtl, /animPartIndex 0/);
   assert.match(mtl, /animPartIndex 1/);
   assert.equal(animation.anchors.parent.parts[0], 0);
-  assert.equal(animation.anchors.parent.child.parent, 'parent');
-  assert.equal(animation.anchors.parent.child.parts[0], 1);
+  assert.equal(animation.anchors['parent/child'].parent, 'parent');
+  assert.equal(animation.anchors['parent/child'].parts[0], 1);
   assert.deepEqual(Object.keys(animation.animations.nested.tracks).sort(), ['parent', 'parent/child']);
 });
 
