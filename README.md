@@ -25,7 +25,7 @@ A standalone Blockbench plugin that adds a native **FootLib Model** project form
 - Every anchor owns its direct OBJ animation part indices; multiple material variants can reference the same part index.
 - OBJ/MTL export for standard Blockbench Cube and Mesh elements.
 - PNG texture export with collision-safe filenames.
-- One-click ZIP export containing model, materials, textures, and animation JSON.
+- One-click ZIP export containing a NeoForge OBJ model JSON, model, materials, textures, and animation JSON in a `src/main/resources` layout.
 
 ## Animation hierarchy
 
@@ -112,7 +112,7 @@ assets/
             └── ...
 ```
 
-MTL `animPartIndex` values connect OBJ materials to anchor parts. All material variants belonging to the same Blockbench group share that group's part index. Geometry outside a group remains unanimated with index `-1`.
+The generated block model JSON uses NeoForge's `neoforge:obj` loader and references the exported OBJ. MTL `animPartIndex` values connect OBJ materials to anchor parts. All material variants belonging to the same Blockbench group share that group's part index. Geometry outside a group remains unanimated with index `-1`.
 
 ## Known limitations
 
