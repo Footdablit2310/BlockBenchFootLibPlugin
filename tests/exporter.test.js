@@ -147,12 +147,12 @@ test('exports cubes, group animation indices, MTL variants, and textures', async
     }], 'hold')]
   });
 
-  const root = 'assets/testmod/';
+  const root = 'src/main/resources/assets/testmod/';
   const obj = result.files[root + 'models/block/test_block.obj'].content;
   const mtl = result.files[root + 'models/block/test_block.mtl'].content;
-  const animation = JSON.parse(result.files[root + 'animation/test_block.json'].content);
+  const animation = JSON.parse(result.files[root + 'animation/test_block.json'].content);\n  const modelJson = JSON.parse(result.files[root + 'models/block/test_block.json'].content);
 
-  assert.equal((obj.match(/^v /gm) || []).length, 16);
+  assert.equal(modelJson.loader, 'neoforge:obj');\n  assert.equal(modelJson.model, 'testmod:models/block/test_block.obj');\n  assert.equal(modelJson.automatic_culling, false);\n  assert.equal(modelJson.shade_quads, true);\n  assert.equal(modelJson.flip_v, false);\n  assert.equal((obj.match(/^v /gm) || []).length, 16);
   assert.equal((obj.match(/^f /gm) || []).length, 2);
   assert.match(mtl, /animPartIndex 0/);
   assert.match(mtl, /animPartIndex 1/);
@@ -168,7 +168,7 @@ test('mesh UV coordinates are read by vertex key, not array offset', async () =>
   const tex = texture('mesh-texture', 'mesh_texture');
   const mesh = makeMesh('triangle', group, tex);
   const result = await runExport({ meshes: [mesh], groups: [group] });
-  const obj = result.files['assets/testmod/models/block/test_block.obj'].content;
+  const obj = result.files['src/main/resources/assets/testmod/models/block/test_block.obj'].content;
   assert.match(obj, /vt 0\.125 0\.75/);
   assert.match(obj, /vt 0\.5 0\.25/);
   assert.match(obj, /vt 0\.875 0\.5/);
@@ -208,8 +208,8 @@ test('nested groups receive independent anchor indices', async () => {
     ])]
   });
 
-  const animation = JSON.parse(result.files['assets/testmod/animation/test_block.json'].content);
-  const mtl = result.files['assets/testmod/models/block/test_block.mtl'].content;
+  const animation = JSON.parse(result.files['src/main/resources/assets/testmod/animation/test_block.json'].content);
+  const mtl = result.files['src/main/resources/assets/testmod/models/block/test_block.mtl'].content;
 
   assert.match(mtl, /animPartIndex 0/);
   assert.match(mtl, /animPartIndex 1/);
@@ -247,7 +247,7 @@ test('exports native Blockbench rotation and position keyframes per group', asyn
       ]
     }], 'once')]
   });
-  const json = JSON.parse(result.files['assets/testmod/animation/test_block.json'].content);
+  const json = JSON.parse(result.files['src/main/resources/assets/testmod/animation/test_block.json'].content);
   const track = json.animations.move.tracks.moving_part;
   assert.deepEqual(Array.from(track[0].rotation), [10, 20, 30]);
   assert.deepEqual(Array.from(track[0].translation), [1, 0, -0.5]);
@@ -281,7 +281,7 @@ test('exports Blockbench Catmull-Rom interpolation using FootLib spelling', asyn
     }])]
   });
 
-  const json = JSON.parse(result.files['assets/testmod/animation/test_block.json'].content);
+  const json = JSON.parse(result.files['src/main/resources/assets/testmod/animation/test_block.json'].content);
   assert.equal(json.animations.curve_test.tracks.curved_part[0].interpolation, 'catmull_rom');
   assert.equal(json.animations.curve_test.tracks.curved_part[0].easing, 'linear');
   assert.equal(json.animations.curve_test.tracks.curved_part[1].interpolation, 'catmull_rom');
@@ -326,7 +326,7 @@ test('exports child tracks independently and preserves unanimated intermediate a
       { group: child, keyframes: [{ time: 0, channel: 'rotation', data_points: [{ x: 0, y: 0, z: 15 }], interpolation: 'linear' }] }
     ])]
   });
-  const json = JSON.parse(result.files['assets/testmod/animation/test_block.json'].content);
+  const json = JSON.parse(result.files['src/main/resources/assets/testmod/animation/test_block.json'].content);
 
   assert.equal(json.anchors.root.parent, null);
   assert.equal(json.anchors['root/middle'].parent, 'root');
@@ -361,8 +361,8 @@ test('anchor part indices are stable regardless of Group.all ordering', async ()
   const alpha = new FakeGroup('alpha', 'alpha-id');
   const first = await runExport({ groups: [zebra, alpha] });
   const second = await runExport({ groups: [alpha, zebra] });
-  const firstJson = JSON.parse(first.files['assets/testmod/animation/test_block.json'].content);
-  const secondJson = JSON.parse(second.files['assets/testmod/animation/test_block.json'].content);
+  const firstJson = JSON.parse(first.files['src/main/resources/assets/testmod/animation/test_block.json'].content);
+  const secondJson = JSON.parse(second.files['src/main/resources/assets/testmod/animation/test_block.json'].content);
 
   assert.deepEqual(firstJson.anchors, secondJson.anchors);
   assert.deepEqual(firstJson.anchors.alpha.parts, []);
@@ -382,7 +382,7 @@ test('exports explicit linear easing for every keyframe', async () => {
       ]
     }])]
   });
-  const json = JSON.parse(result.files['assets/testmod/animation/test_block.json'].content);
+  const json = JSON.parse(result.files['src/main/resources/assets/testmod/animation/test_block.json'].content);
   const frames = json.animations.easing_test.tracks.eased_part;
 
   assert.equal(frames.length, 2);
