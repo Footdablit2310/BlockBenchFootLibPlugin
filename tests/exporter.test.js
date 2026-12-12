@@ -150,9 +150,13 @@ test('exports cubes, group animation indices, MTL variants, and textures', async
   const root = 'src/main/resources/assets/testmod/';
   const obj = result.files[root + 'models/block/test_block.obj'].content;
   const mtl = result.files[root + 'models/block/test_block.mtl'].content;
-  const animation = JSON.parse(result.files[root + 'animation/test_block.json'].content);\n  const modelJson = JSON.parse(result.files[root + 'models/block/test_block.json'].content);
+  const animation = JSON.parse(result.files[root + 'animation/test_block.json'].content);
+  const modelJson = JSON.parse(result.files[root + 'models/block/test_block.json'].content);
 
-  assert.equal(modelJson.loader, 'neoforge:obj');\n  assert.equal(modelJson.model, 'testmod:models/block/test_block.obj');\n  assert.equal(modelJson.automatic_culling, false);\n  assert.equal(modelJson.shade_quads, true);\n  assert.equal(modelJson.flip_v, false);\n  assert.equal((obj.match(/^v /gm) || []).length, 16);
+  assert.equal(modelJson.loader, 'neoforge:obj');\n  assert.equal(modelJson.model, 'testmod:models/block/test_block.obj');\n  assert.equal(modelJson.automatic_culling, false);
+  assert.equal(modelJson.shade_quads, true);
+  assert.equal(modelJson.flip_v, false);
+  assert.equal((obj.match(/^v /gm) || []).length, 16);
   assert.equal((obj.match(/^f /gm) || []).length, 2);
   assert.match(mtl, /animPartIndex 0/);
   assert.match(mtl, /animPartIndex 1/);
