@@ -25,7 +25,7 @@ A standalone Blockbench plugin that adds a native **FootLib Model** project form
 - Every anchor owns its direct OBJ animation part indices; multiple material variants can reference the same part index.
 - OBJ/MTL export for standard Blockbench Cube and Mesh elements.
 - PNG texture export with collision-safe filenames.
-- One-click ZIP export containing model, materials, textures, and animation JSON.
+- One-click ZIP export containing a ready-to-copy `src/main/resources` tree, including the NeoForge OBJ model JSON, OBJ/MTL, textures, and animation JSON.
 
 ## Animation hierarchy
 
@@ -99,12 +99,13 @@ Scale keyframes are rejected because FootLib animation transforms do not support
 For namespace `examplemod` and block name `example_block`:
 
 ```text
-assets/
+src/main/resources/assets/
 └── examplemod/
     ├── animation/
     │   └── example_block.json
     ├── models/
     │   └── block/
+    │       ├── example_block.json
     │       ├── example_block.obj
     │       └── example_block.mtl
     └── textures/
