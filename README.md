@@ -99,12 +99,13 @@ Scale keyframes are rejected because FootLib animation transforms do not support
 For namespace `examplemod` and block name `example_block`:
 
 ```text
-assets/
+src/main/resources/assets/
 └── examplemod/
     ├── animation/
     │   └── example_block.json
     ├── models/
     │   └── block/
+    │       ├── example_block.json
     │       ├── example_block.obj
     │       └── example_block.mtl
     └── textures/
@@ -112,7 +113,7 @@ assets/
             └── ...
 ```
 
-The generated block model JSON uses NeoForge's `neoforge:obj` loader and references the exported OBJ. MTL `animPartIndex` values connect OBJ materials to anchor parts. All material variants belonging to the same Blockbench group share that group's part index. Geometry outside a group remains unanimated with index `-1`.
+The generated block model JSON uses NeoForge's `neoforge:obj` loader and references the exported OBJ. The generated block model JSON uses NeoForge's `neoforge:obj` loader and references the exported OBJ. MTL `animPartIndex` values connect OBJ materials to anchor parts. All material variants belonging to the same Blockbench group share that group's part index. Geometry outside a group remains unanimated with index `-1`.
 
 ## Known limitations
 
