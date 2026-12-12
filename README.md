@@ -113,7 +113,7 @@ src/main/resources/assets/
             └── ...
 ```
 
-The generated block model JSON uses NeoForge's `neoforge:obj` loader and references the exported OBJ. The generated block model JSON uses NeoForge's `neoforge:obj` loader and references the exported OBJ. MTL `animPartIndex` values connect OBJ materials to anchor parts. All material variants belonging to the same Blockbench group share that group's part index. Geometry outside a group remains unanimated with index `-1`.
+The generated block model JSON uses NeoForge's `neoforge:obj` loader and references the exported OBJ. MTL `animPartIndex` values connect OBJ materials to anchor parts. All material variants belonging to the same Blockbench group share that group's part index. Geometry outside a group remains unanimated with index `-1`.
 
 ## Known limitations
 
