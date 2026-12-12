@@ -153,7 +153,9 @@ test('exports cubes, group animation indices, MTL variants, and textures', async
   const animation = JSON.parse(result.files[root + 'animation/test_block.json'].content);
   const modelJson = JSON.parse(result.files[root + 'models/block/test_block.json'].content);
 
-  assert.equal(modelJson.loader, 'neoforge:obj');\n  assert.equal(modelJson.model, 'testmod:models/block/test_block.obj');\n  assert.equal(modelJson.automatic_culling, false);
+  assert.equal(modelJson.loader, 'neoforge:obj');
+  assert.equal(modelJson.model, 'testmod:models/block/test_block.obj');
+  assert.equal(modelJson.automatic_culling, false);
   assert.equal(modelJson.shade_quads, true);
   assert.equal(modelJson.flip_v, false);
   assert.equal((obj.match(/^v /gm) || []).length, 16);
