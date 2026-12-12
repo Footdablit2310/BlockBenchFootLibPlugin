@@ -337,6 +337,17 @@
 
     zip.file('src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.obj', obj);
     zip.file('src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.mtl', mtl);
+    const modelJson = {
+      loader: 'neoforge:obj',
+      model: project.namespace + ':models/block/' + project.blockName + '.obj',
+      automatic_culling: false,
+      shade_quads: true,
+      flip_v: false
+    };
+    zip.file(
+      'src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.json',
+      JSON.stringify(modelJson, null, 2)
+    );
   }
 
   function buildAnimationExport(project) {
@@ -491,21 +502,15 @@
     try {
       buildModelExport(project, zip);
       zip.file('src/main/resources/assets/' + project.namespace + '/animation/' + project.blockName + '.json', buildAnimationExport(project));
-      zip.file('src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.json', JSON.stringify({
-        loader: 'neoforge:obj',
-        model: project.namespace + ':models/block/' + project.blockName + '.obj',
-        automatic_culling: false,
-        flip_v: false
-      }, null, 2));
     } catch (error) {
       Blockbench.showMessageBox({ title: 'Unsupported FootLib animation', message: String(error && error.message || error) });
       return;
     }
     zip.file('README-footlib-export.txt',
       'FootLib model export\n\n' +
+      'Model JSON: src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.json\n' +
       'OBJ: src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.obj\n' +
       'MTL: src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.mtl\n' +
-      'Block model: src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.json\n' +
       'Animation: src/main/resources/assets/' + project.namespace + '/animation/' + project.blockName + '.json\n\n' +
       'Each Blockbench group is exported as a named animation anchor. MTL animPartIndex values identify anchor parts.\n' +
       'Nested groups inherit parent transforms and retain independent local animation tracks.\n' +
