@@ -197,7 +197,7 @@
       textureNames.set(texture.uuid, filename);
       const data = textureBase64(texture);
       if (data) {
-        zip.file('assets/' + project.namespace + '/textures/block/' + filename, data, { base64: true });
+        zip.file('src/main/resources/assets/' + project.namespace + '/textures/block/' + filename, data, { base64: true });
         exportedTextures.add(texture.uuid);
       }
     }
@@ -335,8 +335,8 @@
       ])
     ].join('\n');
 
-    zip.file('assets/' + project.namespace + '/models/block/' + project.blockName + '.obj', obj);
-    zip.file('assets/' + project.namespace + '/models/block/' + project.blockName + '.mtl', mtl);
+    zip.file('src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.obj', obj);
+    zip.file('src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.mtl', mtl);
   }
 
   function buildAnimationExport(project) {
@@ -490,7 +490,13 @@
     const zip = new JSZip();
     try {
       buildModelExport(project, zip);
-      zip.file('assets/' + project.namespace + '/animation/' + project.blockName + '.json', buildAnimationExport(project));
+      zip.file('src/main/resources/assets/' + project.namespace + '/animation/' + project.blockName + '.json', buildAnimationExport(project));
+      zip.file('src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.json', JSON.stringify({
+        loader: 'neoforge:obj',
+        model: project.namespace + ':models/block/' + project.blockName + '.obj',
+        automatic_culling: false,
+        flip_v: false
+      }, null, 2));
     } catch (error) {
       Blockbench.showMessageBox({ title: 'Unsupported FootLib animation', message: String(error && error.message || error) });
       return;
