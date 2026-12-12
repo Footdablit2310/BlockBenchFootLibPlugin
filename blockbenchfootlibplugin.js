@@ -508,7 +508,8 @@
     }
     zip.file('README-footlib-export.txt',
       'FootLib model export\n\n' +
-      'Model JSON: src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.json\n' +\n      'OBJ: src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.obj\n' +
+      'Model JSON: src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.json\n' +
+      'OBJ: src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.obj\n' +
       'MTL: src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.mtl\n' +
       'Animation: src/main/resources/assets/' + project.namespace + '/animation/' + project.blockName + '.json\n\n' +
       'Each Blockbench group is exported as a named animation anchor. MTL animPartIndex values identify anchor parts.\n' +
