@@ -330,6 +330,9 @@
           let point = position.slice(0, 3);
           if (matrix && typeof THREE !== 'undefined') {
             const vector = new THREE.Vector3(point[0], point[1], point[2]).applyMatrix4(matrix);
+            // Match Cube.getGlobalVertexPositions(): remove the Blockbench preview
+            // scene offset so exported mesh vertices use the same model space.
+            if (typeof scene !== 'undefined' && scene.position) vector.sub(scene.position);
             point = [vector.x, vector.y, vector.z];
           }
           vertexLines.push('v ' + (point[0] / exportScale) + ' ' + (point[1] / exportScale) + ' ' + (point[2] / exportScale));
