@@ -1,6 +1,6 @@
 {
   "name": "blockbenchfootlibplugin",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Standalone Blockbench exporter for FootLib OBJ, MTL, textures, and hierarchical group animations",
   "main": "blockbenchfootlibplugin.js",
   "scripts": {
