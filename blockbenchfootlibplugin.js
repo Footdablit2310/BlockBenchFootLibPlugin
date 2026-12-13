@@ -19,9 +19,14 @@
 
   function installProjectProperties() {
     if (typeof ModelProject === 'undefined' || typeof Property === 'undefined') return;
-    if (!ModelProject.properties || !ModelProject.properties.footlib_namespace) {
+    if (!ModelProject.properties) ModelProject.properties = {};
+    if (!ModelProject.properties.footlib_namespace) {
       new Property(ModelProject, 'string', 'footlib_namespace', { default: DEFAULTS.namespace, label: 'FootLib Namespace' });
+    }
+    if (!ModelProject.properties.footlib_block_name) {
       new Property(ModelProject, 'string', 'footlib_block_name', { default: DEFAULTS.blockName, label: 'FootLib Block Name' });
+    }
+    if (!ModelProject.properties.footlib_model_json_args) {
       new Property(ModelProject, 'string', 'footlib_model_json_args', { default: DEFAULTS.modelJsonArgs, label: 'FootLib Model JSON Args' });
     }
   }
