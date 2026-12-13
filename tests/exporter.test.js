@@ -14,6 +14,20 @@ function nativeAnimation(name, groups, loop = 'hold') {
   for (const { group, keyframes } of groups) animators[group.uuid] = { uuid: group.uuid, getGroup: () => group, keyframes };
   return { name, loop, animators };
 }
+class FakeVector3 {
+  constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+  applyMatrix4(matrix) {
+    const e = matrix.elements;
+    const x = this.x, y = this.y, z = this.z;
+    const w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+    this.x = (e[0] * x + e[4] * y + e[8] * z + e[12]) * w;
+    this.y = (e[1] * x + e[5] * y + e[9] * z + e[13]) * w;
+    this.z = (e[2] * x + e[6] * y + e[10] * z + e[14]) * w;
+    return this;
+  }
+  sub(vector) { this.x -= vector.x; this.y -= vector.y; this.z -= vector.z; return this; }
+}
+
 class FakeCube {
   constructor(name, parent, face) {
     this.name = name; this.parent = parent; this.export = true; this.visibility = true;
@@ -30,7 +44,7 @@ class FakeMesh {
   }
 }
 
-function runExport({ cubes = [], meshes = [], groups = [], animations = [], modelJsonArgs = '{}' } = {}) {
+function runExport({ cubes = [], meshes = [], groups = [], animations = [], modelJsonArgs = '{}', scenePosition = [0, 0, 0] } = {}) {
   const zipInstances = [];
   let pluginDefinition;
   let exportedArchive;
@@ -87,6 +101,8 @@ function runExport({ cubes = [], meshes = [], groups = [], animations = [], mode
     BarItems: {},
     MenuBar: { addAction() {} },
     Settings: { get: () => 16 },
+    THREE: { Vector3: FakeVector3 },
+    scene: { position: new FakeVector3(...scenePosition) },
     JSZip: FakeZip,
     Outliner: { elements: [] },
     Blockbench: {
@@ -197,6 +213,27 @@ test('rejects invalid model JSON args during export', async () => {
     runExport({ modelJsonArgs: '[]' }),
     /model JSON args must be a JSON object/
   );
+});
+
+test('mesh vertices exclude the Blockbench preview scene offset', async () => {
+  const group = new FakeGroup('mesh_group', 'mesh-group');
+  const tex = texture('mesh-transform-texture', 'mesh_texture');
+  const mesh = makeMesh('offset_mesh', group, tex);
+  mesh.vertices = { a: [4, 0, 0], b: [4, 8, 0], c: [4, 0, 8] };
+  mesh.mesh = {
+    matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] },
+    updateWorldMatrix() {}
+  };
+
+  const result = await runExport({
+    meshes: [mesh],
+    groups: [group],
+    scenePosition: [-4, 0, -8]
+  });
+  const obj = result.files['src/main/resources/assets/testmod/models/block/test_block.obj'].content;
+
+  // [4, 0, 0] minus preview scene offset [-4, 0, -8] becomes [8, 0, 8].
+  assert.match(obj, /^v 0\.5 0 0\.5$/m);
 });
 
 test('mesh UV coordinates are read by vertex key, not array offset', async () => {
