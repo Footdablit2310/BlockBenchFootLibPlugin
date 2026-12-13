@@ -6,13 +6,15 @@
 (function () {
   'use strict';
   const ID = 'blockbenchfootlibplugin';
-  const DEFAULTS = { namespace: 'examplemod', blockName: 'example_block' };
+  const DEFAULTS = { namespace: 'examplemod', blockName: 'example_block', modelJsonArgs: '{}' };
   const safe = v => String(v || '').trim().toLowerCase().replace(/[^a-z0-9_./-]+/g, '_').replace(/^\/+|\/+$/g, '') || 'unnamed';
   const allGroups = () => typeof Group !== 'undefined' && Group.all ? Group.all : [];
   const allMeshes = () => typeof Mesh !== 'undefined' && Array.isArray(Mesh.all) ? Mesh.all : (typeof Outliner !== 'undefined' && Outliner.elements ? Outliner.elements.filter(e => e && e.type === 'mesh') : []);
   const settings = () => ({
     namespace: safe(Project && Project.footlib_namespace || DEFAULTS.namespace),
     blockName: safe(Project && Project.footlib_block_name || DEFAULTS.blockName),
+    modelJsonArgs: Project && typeof Project.footlib_model_json_args === 'string'
+      ? Project.footlib_model_json_args : DEFAULTS.modelJsonArgs,
   });
 
   function installProjectProperties() {
@@ -20,6 +22,7 @@
     if (!ModelProject.properties || !ModelProject.properties.footlib_namespace) {
       new Property(ModelProject, 'string', 'footlib_namespace', { default: DEFAULTS.namespace, label: 'FootLib Namespace' });
       new Property(ModelProject, 'string', 'footlib_block_name', { default: DEFAULTS.blockName, label: 'FootLib Block Name' });
+      new Property(ModelProject, 'string', 'footlib_model_json_args', { default: DEFAULTS.modelJsonArgs, label: 'FootLib Model JSON Args' });
     }
   }
 
@@ -30,17 +33,34 @@
       title: 'FootLib Project Settings',
       form: {
         namespace: { label: 'Namespace', type: 'text', value: current.namespace },
-        block_name: { label: 'Block name', type: 'text', value: current.blockName }
+        block_name: { label: 'Block name', type: 'text', value: current.blockName },
+        model_json_args: {
+          label: 'Additional model JSON args',
+          type: 'textarea',
+          value: current.modelJsonArgs,
+          description: 'Enter a JSON object of additional NeoForge OBJ model properties. flip_v is always true.'
+        }
       },
       onConfirm(form) {
         const namespace = safe(form.namespace);
         const blockName = safe(form.block_name);
+        let modelJsonArgs;
+        try {
+          modelJsonArgs = JSON.parse(form.model_json_args || '{}');
+          if (!modelJsonArgs || typeof modelJsonArgs !== 'object' || Array.isArray(modelJsonArgs)) {
+            throw new Error('The model JSON args must be a JSON object.');
+          }
+        } catch (error) {
+          Blockbench.showMessageBox({ title: 'Invalid model JSON args', message: String(error && error.message || error) });
+          return;
+        }
         if (!/^[a-z0-9_.-]+$/.test(namespace) || !/^[a-z0-9_./-]+$/.test(blockName)) {
           Blockbench.showMessageBox({ title: 'Invalid settings', message: 'Use lowercase resource-location characters. The block name may also contain slashes.' });
           return;
         }
         Project.footlib_namespace = namespace;
         Project.footlib_block_name = blockName;
+        Project.footlib_model_json_args = JSON.stringify(modelJsonArgs, null, 2);
         Blockbench.showQuickMessage('FootLib project settings saved');
       }
     }).show();
@@ -353,12 +373,22 @@
 
     zip.file('src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.obj', obj);
     zip.file('src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.mtl', mtl);
+    let additionalModelJsonArgs;
+    try {
+      additionalModelJsonArgs = JSON.parse(project.modelJsonArgs || '{}');
+      if (!additionalModelJsonArgs || typeof additionalModelJsonArgs !== 'object' || Array.isArray(additionalModelJsonArgs)) {
+        throw new Error('FootLib model JSON args must be a JSON object.');
+      }
+    } catch (error) {
+      throw new Error('Invalid FootLib model JSON args: ' + String(error && error.message || error));
+    }
     const modelJson = {
+      ...additionalModelJsonArgs,
       loader: 'neoforge:obj',
       model: project.namespace + ':models/block/' + project.blockName + '.obj',
       automatic_culling: false,
       shade_quads: true,
-      flip_v: false
+      flip_v: true
     };
     zip.file(
       'src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.json',
@@ -578,7 +608,7 @@
     author: 'Footdablit2310',
     description: 'OBJ, MTL, textures, and native Blockbench group hierarchies exported as named FootLib animation anchors.',
     icon: 'icon-cube',
-    version: '0.2.2',
+    version: '0.2.3',
     min_version: '5.0.0',
     variant: 'both',
     repository: 'https://github.com/Footdablit2310/BlockBenchFootLibPlugin',
