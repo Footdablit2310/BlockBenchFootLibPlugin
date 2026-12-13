@@ -387,13 +387,18 @@
     } catch (error) {
       throw new Error('Invalid FootLib model JSON args: ' + String(error && error.message || error));
     }
+    const requiredModelJsonKeys = new Set([
+      'loader', 'model', 'automatic_culling', 'shade_quads', 'flip_v'
+    ]);
     const modelJson = {
-      ...additionalModelJsonArgs,
       loader: 'neoforge:obj',
       model: project.namespace + ':models/block/' + project.blockName + '.obj',
       automatic_culling: false,
       shade_quads: true,
-      flip_v: true
+      flip_v: true,
+      ...Object.fromEntries(
+        Object.entries(additionalModelJsonArgs).filter(([key]) => !requiredModelJsonKeys.has(key))
+      )
     };
     zip.file(
       'src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.json',
