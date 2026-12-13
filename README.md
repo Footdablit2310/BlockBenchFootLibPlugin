@@ -19,7 +19,8 @@ A standalone Blockbench plugin that adds a native **FootLib Model** project form
 - Dedicated **FootLib Model** project format.
 - Standard Blockbench `.bbmodel` project saving.
 - Native Blockbench animation editor and timeline.
-- Project-level namespace and block-name settings.
+- Project-level namespace, block-name, and additional model JSON argument settings.
+- Generated NeoForge OBJ model JSON always sets `flip_v: true`; additional JSON object properties can be configured in FootLib Project Settings.
 - Every Blockbench group exports as a named animation anchor.
 - Nested groups preserve their parent relationship, even when a group has no animation track of its own.
 - Every anchor owns its direct OBJ animation part indices; multiple material variants can reference the same part index.
@@ -27,6 +28,19 @@ A standalone Blockbench plugin that adds a native **FootLib Model** project form
 - OBJ/MTL export for standard Blockbench Cube and Mesh elements.
 - PNG texture export with collision-safe filenames.
 - One-click ZIP export containing a ready-to-copy `src/main/resources` tree, including the NeoForge OBJ model JSON, OBJ/MTL, textures, and animation JSON.
+
+## Project settings
+
+Open **File → Export → FootLib Project Settings** to configure the resource namespace, block name, and **Additional model JSON args**. The JSON args field accepts a JSON object whose properties are merged into the generated NeoForge OBJ model JSON. For example:
+
+```json
+{
+  "render_type": "cutout",
+  "custom_property": true
+}
+```
+
+The exporter always writes its required OBJ loader fields and forces `flip_v: true`, even if the custom JSON object contains a different `flip_v` value.
 
 ## Animation hierarchy
 
