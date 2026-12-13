@@ -184,6 +184,10 @@ test('merges custom model JSON args while keeping flip_v enabled', async () => {
 
   assert.equal(modelJson.flip_v, true);
   assert.equal(modelJson.custom_property, true);
+  assert.deepEqual(Object.keys(modelJson), [
+    'loader', 'model', 'automatic_culling', 'shade_quads', 'flip_v',
+    'custom_property', 'display'
+  ]);
   assert.deepEqual(modelJson.display.gui.rotation, [0, 90, 0]);
   assert.equal(modelJson.loader, 'neoforge:obj');
 });
