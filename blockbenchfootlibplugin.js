@@ -202,7 +202,7 @@
       }
     }
 
-    function getMaterial(texture, animationIndex) {
+    function getMaterial(texture, animationIndex, group) {
       const textureId = texture && texture.uuid ? texture.uuid : 'untextured';
       const key = textureId + '|' + animationIndex;
       if (materials.has(key)) return materials.get(key);
@@ -266,7 +266,7 @@
           const face = element.faces[direction];
           if (!face || face.enabled === false || face.texture === null) continue;
           const texture = typeof face.getTexture === 'function' ? face.getTexture() : faceTexture(face);
-          const material = getMaterial(texture, animationIndex);
+          const material = getMaterial(texture, animationIndex, group);
           const dimensions = uvDimensions(texture);
           const rect = face.uv || [0, 0, dimensions[0], dimensions[1]];
           let faceUvs = [
@@ -313,7 +313,7 @@
         for (const face of Object.values(element.faces || {})) {
           if (!face || face.texture === null || !Array.isArray(face.vertices) || face.vertices.length < 3) continue;
           const texture = typeof face.getTexture === 'function' ? face.getTexture() : faceTexture(face);
-          const material = getMaterial(texture, animationIndex);
+          const material = getMaterial(texture, animationIndex, group);
           const dimensions = uvDimensions(texture);
           const corners = typeof face.getSortedVertices === 'function' ? face.getSortedVertices() : face.vertices.slice();
           const vertexIds = [];
