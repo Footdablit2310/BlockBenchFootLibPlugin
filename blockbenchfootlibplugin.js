@@ -541,6 +541,7 @@
       };
     }
 
+    if (Object.keys(animations).length === 0) return null;
     return JSON.stringify({ anchors, animations }, null, 2);
   }
 
@@ -557,7 +558,10 @@
     const zip = new JSZip();
     try {
       buildModelExport(project, zip);
-      zip.file('src/main/resources/assets/' + project.namespace + '/animation/' + project.blockName + '.json', buildAnimationExport(project));
+      const animationJson = buildAnimationExport(project);
+      if (animationJson !== null) {
+        zip.file('src/main/resources/assets/' + project.namespace + '/animation/' + project.blockName + '.json', animationJson);
+      }
     } catch (error) {
       Blockbench.showMessageBox({ title: 'Unsupported FootLib animation', message: String(error && error.message || error) });
       return;
@@ -567,7 +571,9 @@
       'Model JSON: src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.json\n' +
       'OBJ: src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.obj\n' +
       'MTL: src/main/resources/assets/' + project.namespace + '/models/block/' + project.blockName + '.mtl\n' +
-      'Animation: src/main/resources/assets/' + project.namespace + '/animation/' + project.blockName + '.json\n\n' +
+      (animationJson !== null
+        ? 'Animation: src/main/resources/assets/' + project.namespace + '/animation/' + project.blockName + '.json\n\n'
+        : 'Animation: not generated (the project has no animations).\n\n') +
       'Each Blockbench group is exported as a named animation anchor. MTL animPartIndex values identify anchor parts.\n' +
       'Nested groups inherit parent transforms and retain independent local animation tracks.\n' +
       'Scale is not exported because FootLib animation transforms do not support scale.\n');
