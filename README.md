@@ -23,6 +23,7 @@ A standalone Blockbench plugin that adds a native **FootLib Model** project form
 - Every Blockbench group exports as a named animation anchor.
 - Nested groups preserve their parent relationship, even when a group has no animation track of its own.
 - Every anchor owns its direct OBJ animation part indices; multiple material variants can reference the same part index.
+- MTL material names use `parent_groupname_groupname_anim_index`; root groups omit the parent prefix (for example, `housing_anim_-1`). When one group uses multiple textures, additional texture variants receive a `_texture_<id>` suffix to keep MTL material names unique.
 - OBJ/MTL export for standard Blockbench Cube and Mesh elements.
 - PNG texture export with collision-safe filenames.
 - One-click ZIP export containing a ready-to-copy `src/main/resources` tree, including the NeoForge OBJ model JSON, OBJ/MTL, textures, and animation JSON.
@@ -113,7 +114,7 @@ src/main/resources/assets/
             └── ...
 ```
 
-The generated block model JSON uses NeoForge's `neoforge:obj` loader and references the exported OBJ. MTL `animPartIndex` values connect OBJ materials to anchor parts. All material variants belonging to the same Blockbench group share that group's part index. Geometry outside a group remains unanimated with index `-1`.
+The generated block model JSON uses NeoForge's `neoforge:obj` loader and references the exported OBJ. MTL `animPartIndex` values connect OBJ materials to anchor parts. Material names use the immediate parent group name, current group name, and animation index; root groups have no parent prefix. All material variants belonging to the same Blockbench group share that group's part index. Geometry outside a group remains unanimated with index `-1`.
 
 ## Known limitations
 

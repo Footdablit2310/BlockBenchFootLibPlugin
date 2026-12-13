@@ -207,9 +207,25 @@
       const key = textureId + '|' + animationIndex;
       if (materials.has(key)) return materials.get(key);
       exportTexture(texture);
-      const base = safe(texture ? texture.name.replace(/\.[^.]+$/, '') : 'default_material').replace(/[/.]/g, '_');
-      const suffix = texture && texture.uuid ? String(texture.uuid).replace(/[^a-z0-9]/gi, '').slice(0, 6) : 'none';
-      const name = base + '_' + suffix + '__anim_' + animationIndex;
+      const parentGroup = group && group.parent &&
+        ((typeof Group !== 'undefined' && group.parent instanceof Group) || group.parent.type === 'group')
+        ? group.parent : null;
+      const parentName = parentGroup ? safe(parentGroup.name || 'group') + '_' : '';
+      const groupName = group ? safe(group.name || 'group') : 'ungrouped';
+      const baseName = parentName + groupName + '_anim_' + animationIndex;
+      let name = baseName;
+      const existingName = Array.from(materials.values()).find(material => material.name === name);
+      if (existingName) {
+        // Preserve distinct texture materials within one group without changing
+        // the standard group-based name when there is no collision.
+        const suffix = texture && texture.uuid
+          ? String(texture.uuid).replace(/[^a-z0-9]/gi, '').slice(0, 6)
+          : 'untextured';
+        name = baseName + '_texture_' + (suffix || 'variant');
+        if (Array.from(materials.values()).some(material => material.name === name)) {
+          throw new Error('Material name collision for "' + name + '". Rename the conflicting texture or group.');
+        }
+      }
       const filename = texture && texture.uuid ? (textureNames.get(texture.uuid) || textureFilename(texture)) : null;
       const entry = {
         name,

@@ -160,6 +160,8 @@ test('exports cubes, group animation indices, MTL variants, and textures', async
   assert.equal(modelJson.flip_v, false);
   assert.equal((obj.match(/^v /gm) || []).length, 16);
   assert.equal((obj.match(/^f /gm) || []).length, 2);
+  assert.match(mtl, /newmtl animated_anim_0/);
+  assert.match(mtl, /newmtl static_anim_1/);
   assert.match(mtl, /animPartIndex 0/);
   assert.match(mtl, /animPartIndex 1/);
   assert.equal(Object.keys(result.files).filter(path => path.startsWith(root + 'textures/block/')).length, 1);
@@ -217,6 +219,8 @@ test('nested groups receive independent anchor indices', async () => {
   const animation = JSON.parse(result.files['src/main/resources/assets/testmod/animation/test_block.json'].content);
   const mtl = result.files['src/main/resources/assets/testmod/models/block/test_block.mtl'].content;
 
+  assert.match(mtl, /newmtl parent_anim_0/);
+  assert.match(mtl, /newmtl parent_child_anim_1/);
   assert.match(mtl, /animPartIndex 0/);
   assert.match(mtl, /animPartIndex 1/);
   assert.equal(animation.anchors.parent.parts[0], 0);
