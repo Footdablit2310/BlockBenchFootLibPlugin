@@ -556,9 +556,10 @@
     }
     const project = settings();
     const zip = new JSZip();
+    let animationJson = null;
     try {
       buildModelExport(project, zip);
-      const animationJson = buildAnimationExport(project);
+      animationJson = buildAnimationExport(project);
       if (animationJson !== null) {
         zip.file('src/main/resources/assets/' + project.namespace + '/animation/' + project.blockName + '.json', animationJson);
       }
