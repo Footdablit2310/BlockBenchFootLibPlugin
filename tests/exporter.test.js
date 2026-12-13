@@ -30,7 +30,7 @@ class FakeMesh {
   }
 }
 
-function runExport({ cubes = [], meshes = [], groups = [], animations = [] } = {}) {
+function runExport({ cubes = [], meshes = [], groups = [], animations = [], modelJsonArgs = '{}' } = {}) {
   const zipInstances = [];
   let pluginDefinition;
   let exportedArchive;
@@ -75,6 +75,7 @@ function runExport({ cubes = [], meshes = [], groups = [], animations = [] } = {
     Project: {
       footlib_namespace: 'testmod',
       footlib_block_name: 'test_block',
+      footlib_model_json_args: modelJsonArgs,
       getUVWidth: () => 16,
       getUVHeight: () => 16
     },
@@ -157,7 +158,7 @@ test('exports cubes, group animation indices, MTL variants, and textures', async
   assert.equal(modelJson.model, 'testmod:models/block/test_block.obj');
   assert.equal(modelJson.automatic_culling, false);
   assert.equal(modelJson.shade_quads, true);
-  assert.equal(modelJson.flip_v, false);
+  assert.equal(modelJson.flip_v, true);
   assert.equal((obj.match(/^v /gm) || []).length, 16);
   assert.equal((obj.match(/^f /gm) || []).length, 2);
   assert.match(mtl, /newmtl animated_anim_0/);
@@ -169,6 +170,29 @@ test('exports cubes, group animation indices, MTL variants, and textures', async
   assert.deepEqual(animation.anchors.static.parts, [1]);
   assert.equal(animation.anchors.animated.parent, null);
   assert.equal(animation.animations.open.tracks.animated[0].time, 0);
+});
+
+test('merges custom model JSON args while keeping flip_v enabled', async () => {
+  const result = await runExport({
+    modelJsonArgs: JSON.stringify({
+      flip_v: false,
+      custom_property: true,
+      display: { gui: { rotation: [0, 90, 0] } }
+    })
+  });
+  const modelJson = JSON.parse(result.files['src/main/resources/assets/testmod/models/block/test_block.json'].content);
+
+  assert.equal(modelJson.flip_v, true);
+  assert.equal(modelJson.custom_property, true);
+  assert.deepEqual(modelJson.display.gui.rotation, [0, 90, 0]);
+  assert.equal(modelJson.loader, 'neoforge:obj');
+});
+
+test('rejects invalid model JSON args during export', async () => {
+  await assert.rejects(
+    runExport({ modelJsonArgs: '[not an object]' }),
+    /model JSON args must be a JSON object/
+  );
 });
 
 test('mesh UV coordinates are read by vertex key, not array offset', async () => {
