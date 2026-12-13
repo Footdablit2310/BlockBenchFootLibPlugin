@@ -190,7 +190,7 @@ test('merges custom model JSON args while keeping flip_v enabled', async () => {
 
 test('rejects invalid model JSON args during export', async () => {
   await assert.rejects(
-    runExport({ modelJsonArgs: '[not an object]' }),
+    runExport({ modelJsonArgs: '[]' }),
     /model JSON args must be a JSON object/
   );
 });
